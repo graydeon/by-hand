@@ -58,7 +58,9 @@ def lessons():
 def units():
     out = []
     for folder in built(lessons()):
-        meta = dict(l.split(': ', 1) for l in (folder / 'unit.txt').read_text().splitlines() if l)
+        # one bad line in one unit must not close the others: by-hand test complains about it
+        meta = {**dict.fromkeys(('title', 'tool', 'lang', 'time', 'about'), '?'),
+                **dict(l.split(': ', 1) for l in (folder / 'unit.txt').read_text().splitlines() if ': ' in l)}
         steps = sorted((p.stem for p in folder.glob('[0-9]*.md')), key=lambda s: int(s.split('-')[0]))
         out.append({'id': folder.name, 'steps': steps, **meta})
     return out

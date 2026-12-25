@@ -233,6 +233,8 @@ def test_commands():
     about.write_text(text.replace('tool: ', 'tool:'))
     code, out = cli('test', '3')
     t.expect(code == 1 and 'unit.txt' in out, 'commands: test finds a mistake in unit.txt', out)
+    about.write_text('title: A\nabout: Two\nlines\n')
+    t.expect(cli('record')[0] == 0, 'commands: a mistake in unit.txt does not stop the program', cli('record')[1])
     about.unlink()
     code, out = cli('test', '3')
     t.expect(code == 0 and '3-slug done' in out and 'no unit.txt yet' in out, 'commands: test runs a unit that has no unit.txt yet', out)
