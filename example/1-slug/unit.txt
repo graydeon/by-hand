@@ -1,0 +1,5 @@
+title: A file name from a title
+tool: an example
+lang: Python
+time: 2 hours, in 6 steps
+about: Turn "Notes: Week 3 (draft)" into notes-week-3-draft, and know where it cuts.

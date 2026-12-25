@@ -1,0 +1,5 @@
+title: The same thing in Go
+tool: an example
+lang: Go
+time: 1 hour, in 2 steps
+about: The file name again, in a language where every function says its types.

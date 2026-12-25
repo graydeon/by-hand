@@ -1,0 +1,111 @@
+---
+name: by-hand
+description: Build a hands-on course unit from a project, so that its owner can rewrite a small piece of agent-written code by hand, with lessons, automated checks and a comparison at the end. Use when somebody wants to learn, understand or practise the code their agents wrote, asks for a by-hand unit or course, or runs `by-hand new`.
+---
+
+# How to build a unit
+
+You are building a unit of "Build It By Hand". The learner uses coding agents, and wants to be able to write, read and judge this kind of code without one. They will rebuild a small piece of their own project, by hand, in steps, with checks that say what is wrong. Then they compare their version with the one in the project.
+
+## Where things are
+
+- **by-hand**: the folder two levels above this file. This file may be reached through a link, so resolve it first, for example with `readlink -f`. Paths such as `example/1-slug` below are in that folder, and commands such as `./test_course.py` run there.
+- **The project**: the folder you were given. If you were given none, the one you were started in. If that is by-hand itself, ask which project.
+- **The new unit**: the folder you were given. If you were given none, `units/N-short-name` in by-hand, where N is one more than the highest number there, or 1. If `BY_HAND_UNITS` is set, it replaces `units`.
+
+## Rules
+
+- Only read the project. Do not change anything in it, and do not run it if that could touch real data, accounts or the network.
+- Write only inside the new unit's folder. Other tools of this course (`by-hand`, `checklib.py`, `example/`) stay as they are.
+- Never copy secrets, names, addresses, messages or other real data into the unit. Make up sample data.
+- Do not show the learner the code you picked or the solution, in this conversation or in a summary at the end. They are about to write it themselves. Say what it does, not how.
+
+## 1. Choose
+
+Read enough of the project to know what it does. Look for a piece that:
+
+- somebody who uses the project would recognize, because they see its result
+- is 10 to 60 lines in the project, and makes sense without the rest
+- can be written with the standard library alone, and gives the same answer every time once clocks, files and network are passed in as plain values
+- has a decision in it: a rule, an edge case, a calculation. Not configuration, glue, layout or a call to a library
+
+Prefer code an agent wrote, if the history shows it. A bug or an odd choice in the original is a gift: it makes the best note at the end.
+
+If the learner did not name a piece, offer three, one line each: what it does, the language, how long the unit would take. Also ask how well they know the language. Ask this once, in one message, and wait. If nobody can answer, take the first and assume they know the basics of the language.
+
+## 2. Plan the steps
+
+Read `example/1-slug` completely, every file, and the top of `checklib.py`. `example/2-slug-go` shows Go. Then plan 4 to 8 steps of 10 to 60 minutes:
+
+1. `kind: write`: from the request to a list of steps, in plain words. Start from what the user of the project sees.
+2. Several `kind: code`: one function or one idea each. Every step ends with something that runs.
+3. A `kind: code` step where the learner writes tests, checked against broken versions.
+4. `kind: compare`: their version beside the project's, with 2 to 4 notes.
+
+Use the language of the project. If the logic is what matters and the learner knows another language better, offer that.
+
+## 3. Write the lessons
+
+- Second person, plain words, short sentences. At most 280 words in each part. No em dashes, no praise, no jokes at the learner's expense.
+- Give the rules completely, with examples of input and output. The checks may only test what the lesson says.
+- Teach a new piece of syntax with a tiny example about something else. Never show the line they have to write, except in `answer`.
+- The help goes from little to much: `question` makes them look at the right place, `hint` describes the way in words, `docs` links the official documentation, `answer` has the code and a sentence on why.
+- `sofar:` says in one line what they have at that point.
+
+### The format
+
+A unit is a folder:
+
+| File | What |
+|---|---|
+| `1-plan.md`, `2-name.md`, ... | Steps, numbered from 1. |
+| `start/` | What the learner starts with. Empty functions or sample data. If there is nothing, put an empty `.keep` in it. |
+| `checks.py` | `def step_2(t):` checks step 2. One for each `kind: code`. |
+| `original/` | The project's code for this piece. Cut what is not needed, change nothing else. A comment at the top says where it is from: `From my-app/src/when.js at commit 1a2b3c4`, or `copied 2026-01-31` if the project has no commits. |
+| `course-test/solution/` | Files that pass every step. |
+| `course-test/other/<name>/` | At least one more correct solution, written differently. |
+| `course-test/mistakes.py` | Likely mistakes, and the words the learner should get for each. |
+| `course-test/do-N.sh` | Only if needed: shell commands to run before the check of step N, such as a commit. |
+| `unit.txt` | Write this last. The unit appears on the learner's page once it is there. Lines: `title:`, `tool:` (the project's name), `lang:`, `time:`, `about:`. |
+
+A step is `key: value` lines, a blank line, the text, then parts that start with `===`:
+
+- All steps: `title`, `kind`, `time`. Code steps: `file`, the file they write in. Compare steps: `lang` (such as `python`), `mine` (their file), `theirs` (a file in `original/`).
+- `kind: code` has `=== question`, `=== hint`, `=== docs`, `=== answer`, in that order.
+- `kind: write` has `=== good`, a good answer, and `=== ask`, one question about the difference.
+- `kind: compare` has `=== note TEXT` parts. TEXT is copied from a line in `original/`, and the note appears at the first line that contains it.
+
+The page understands paragraphs, `- ` and `1. ` lists, `## ` headings, `code`, **bold**, links and code fences. No tables, no nested lists.
+
+A test puts the answers into the learner's files one after another, so the fences in `=== answer` matter:
+
+- `python` and `go`: whole functions or whole blocks. They replace the ones with the same name.
+- Any other language: the whole file each time.
+- For another file than the step's, name it: ` ```python test_when.py `.
+- A fence in the answer that is not meant for a file is marked `sketch`: ` ```python sketch `.
+
+## 4. Write the checks
+
+- Python: `t.load`, `t.call`, `t.raises`, `t.run`, `t.learner_tests`. Go: `t.go_build`, `t.go_calls`, `t.go_run`, `t.go_tests`. Read them in `checklib.py` before you use them.
+- Every other language: `t.command`. To check a function, add a small script with `files=` that calls it and prints the result, and compare what it printed. For tests the learner writes, run their test file against broken versions of the solution: it must pass on the right one and fail on each broken one. One item per case, so that the learner sees which one failed.
+- For example, one case of a function in JavaScript. `code=1` instead expects the command to fail, which is how a broken version is caught:
+
+```python
+t.command(["node", "zz.js", "1.5 mb"], lambda out: out.strip() == "1572864", "1572864", label='parse("1.5 mb")',
+          files={"zz.js": 'console.log(JSON.stringify(require("./sizes.js").parse(process.argv[2])));'},
+          tips=[(lambda out: "undefined" in out, "It gave nothing back. Use return.")])
+```
+
+- Accept every solution that follows the rules in the lesson. Do not check style, names inside functions or the exact wording of messages, unless the lesson asked for it.
+- The tips are the best part. For every mistake a learner is likely to make, find the wrong result it gives, and say what to look at. Never put the solution in a tip.
+- No network, no installing, no real time.
+
+## 5. Test
+
+Run `./test_course.py N` with the number of the unit, until everything passes. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
+
+Then read every step once more as the learner, from the first line. Is each word they need explained before they need it? Could they finish step 2 with only what steps 1 and 2 say?
+
+## 6. Finish
+
+Tell the learner, in a few lines: the title, what they will write, the number of steps and hours, and that `./by-hand` opens it. Say what you could not test. Do not describe the solution.
