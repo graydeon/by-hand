@@ -55,9 +55,17 @@ def lessons():
     return UNITS if built(UNITS) else EXAMPLE
 
 
-def units():
-    out = []
-    for folder in built(lessons()):
+def home(unit):
+    """Where a unit's lessons are."""
+    return UNITS / unit if (UNITS / unit / 'unit.txt').exists() else EXAMPLE / unit
+
+
+def units(also=None):
+    """What the page lists. also: the unit somebody is in. It may be the example's, after an own unit has taken its place."""
+    out, folders = [], built(lessons())
+    if EXAMPLE / str(also) in built(EXAMPLE) and home(also) not in folders:
+        folders.append(home(also))
+    for folder in folders:
         # one bad line in one unit must not close the others: by-hand test complains about it
         meta = {**dict.fromkeys(('title', 'tool', 'lang', 'time', 'about'), '?'),
                 **dict(l.split(': ', 1) for l in (folder / 'unit.txt').read_text().splitlines() if ': ' in l)}
@@ -130,7 +138,7 @@ def folder(unit):
             (WORK / '.git/info/exclude').write_text('before/\nlast-check.txt\nprogress.txt\nnotes.txt\n__pycache__/\n')
     mine = WORK / unit
     if not mine.exists():
-        shutil.copytree(lessons() / unit / 'start', mine, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
+        shutil.copytree(home(unit) / 'start', mine, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
     return mine
 
 
@@ -145,7 +153,7 @@ def restart(unit):
         for p in list(mine.iterdir()):
             if p.name != 'before':
                 shutil.move(p, keep / p.name)
-        shutil.copytree(lessons() / unit / 'start', mine, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
+        shutil.copytree(home(unit) / 'start', mine, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
         note(unit, 'restarted')
         return keep
 
@@ -209,7 +217,7 @@ def run_checks(unit, step, mine):
 def check(unit, step):
     """Check a copy of the learner's folder, and keep the result."""
     folder(unit)
-    result = run_checks(lessons() / unit, step, WORK / unit)
+    result = run_checks(home(unit), step, WORK / unit)
     note(f'{unit}/{step}', 'passed' if result['ok'] else 'failed')
     (WORK / unit / 'last-check.txt').write_text(f'{step}\n\n' + plain(result))
     return result
@@ -295,11 +303,11 @@ def markup(text):
 
 # what the page asks for
 
-def overview():
+def overview(also=None):
     state = progress()
-    us = units()
+    us = units(also)
     for u in us:
-        u['steps'] = [{'id': s, 'title': read_parts(lessons() / u['id'] / f'{s}.md')[0]['title'],
+        u['steps'] = [{'id': s, 'title': read_parts(home(u['id']) / f'{s}.md')[0]['title'],
                        **{k: state.get(f"{u['id']}/{s}", {}).get(k) for k in ('done', 'skipped', 'how')}}
                       for s in u['steps']]
     return {'units': us, 'example': lessons() != UNITS, 'here': here(), 'work': str(WORK).replace(str(Path.home()), '~')}
@@ -307,7 +315,7 @@ def overview():
 
 def step_data(unit, step):
     mine = folder(unit)
-    meta, parts = read_parts(lessons() / unit / f'{step}.md')
+    meta, parts = read_parts(home(unit) / f'{step}.md')
     s = progress().get(f'{unit}/{step}', {})
     written = notes(unit)
     seen = [h for h in HELP if h in s.get('help', []) and h in parts]
@@ -327,11 +335,11 @@ def step_data(unit, step):
 def left_before(unit, step):
     """Code steps before this one that are not done and whose answer was not seen."""
     state, out = progress(), []
-    for s in next(u for u in units() if u['id'] == unit)['steps']:
+    for s in next(u for u in units(unit) if u['id'] == unit)['steps']:
         if s == step:
             return out
         st = state.get(f'{unit}/{s}', {'help': []})
-        if read_parts(lessons() / unit / f'{s}.md')[0]['kind'] == 'code' and not st.get('done') and 'saw-agents-code' not in st['help']:
+        if read_parts(home(unit) / f'{s}.md')[0]['kind'] == 'code' and not st.get('done') and 'saw-agents-code' not in st['help']:
             out.append(s)
 
 
@@ -339,7 +347,7 @@ def compare(unit, step, meta, parts, written):
     if left_before(unit, step):
         return {'early': True}
     lang = meta['lang']
-    theirs = (lessons() / unit / 'original' / meta['theirs']).read_text().rstrip('\n').split('\n')
+    theirs = (home(unit) / 'original' / meta['theirs']).read_text().rstrip('\n').split('\n')
     marks, out = {}, []
     for name, text in parts.items():
         if name.startswith('note '):
@@ -382,7 +390,7 @@ class Page(BaseHTTPRequestHandler):
         self.reply({'error': 'local only'}, code=403)
 
     def where(self, q):
-        u = next((u for u in units() if u['id'] == q.get('unit')), None)
+        u = next((u for u in units(q.get('unit')) if u['id'] == q.get('unit')), None)
         if not u or q.get('step') not in u['steps']:
             raise KeyError('no such step')
         return u['id'], q['step']
@@ -398,7 +406,7 @@ class Page(BaseHTTPRequestHandler):
             elif url.path == '/api/hello':
                 self.reply({'by-hand': str(WORK)})
             elif url.path == '/api/all':
-                self.reply(overview())
+                self.reply(overview(q.get('also')))
             elif url.path == '/api/step':
                 unit, step = self.where(q)
                 if here() != f'{unit}/{step}' or not events():
@@ -420,7 +428,7 @@ class Page(BaseHTTPRequestHandler):
         except KeyError as e:
             return self.reply({'error': str(e)}, code=404)
         at, do = f'{unit}/{step}', self.path.removeprefix('/api/')
-        meta, parts = read_parts(lessons() / unit / f'{step}.md')
+        meta, parts = read_parts(home(unit) / f'{step}.md')
         if do == 'check':
             return self.reply(check(unit, step))
         if do == 'help':
@@ -517,7 +525,7 @@ def install_skill(folder):
 
 def advisor():
     unit, step = here().split('/')
-    meta, parts = read_parts(lessons() / unit / f'{step}.md')
+    meta, parts = read_parts(home(unit) / f'{step}.md')
     lesson = '\n\n'.join([f"Step: {meta['title']}", parts['body']] +
                          [f'({h} on the page) {parts[h]}' for h in ('question', 'hint', 'docs') if h in parts])
     note(f'{unit}/{step}', 'advisor')
@@ -536,7 +544,7 @@ def record():
         print(f"\n{u['title']}  ({u['tool']}, {u['lang']})")
         for s, st in rows:
             if st.get('how'):
-                title = read_parts(lessons() / u['id'] / f'{s}.md')[0]['title']
+                title = read_parts(home(u['id']) / f'{s}.md')[0]['title']
                 print(f"  {st['when'][:10]}  {st['how']:17} {title}")
     hows = [state[at]['how'] for u in units() for s in u['steps'] if state.get(at := f"{u['id']}/{s}", {}).get('how')]
     print('\nCode steps: ' + ', '.join(f'{hows.count(h)} {h}' for h in
@@ -549,7 +557,7 @@ def main():
         serve(browser=not a)
     elif a == ['check']:
         unit, step = here().split('/')
-        meta, _ = read_parts(lessons() / unit / f'{step}.md')
+        meta, _ = read_parts(home(unit) / f'{step}.md')
         if meta['kind'] != 'code':
             sys.exit(f"{meta['title']}: this step happens on the page, so there is nothing to check.")
         print(f"{meta['title']}\n")

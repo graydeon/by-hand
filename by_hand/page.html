@@ -100,7 +100,7 @@ nav { display: flex; gap: 10px; justify-content: space-between; margin-top: 34px
 </style>
 <header><button id=home title="All units">By hand</button><div id=ruler></div></header>
 <main id=main></main>
-<div id=lost hidden>Stopped. Run by-hand in a terminal, then reload.</div>
+<div id=lost hidden>Not saved: by-hand stopped or ran into a problem. Copy what you typed last, look in its terminal, then reload.</div>
 <script>
 const $ = (s, at = document) => at.querySelector(s), main = $('#main')
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c])
@@ -111,11 +111,13 @@ const ASK = {question: 'Help', hint: 'Hint', docs: 'Where to read', answer: 'Sho
 async function ask(path, body) {
   try {
     const r = await fetch('/api/' + path, body && {method: 'POST', keepalive: true, headers: {'X-By-Hand': '1'}, body: JSON.stringify({unit: now?.unit, step: now?.step, ...body})})
+    if (!r.ok) throw Error(r.status)
     $('#lost').hidden = true
     return await r.json()
   } catch (e) { $('#lost').hidden = false; throw e }
 }
 
+const look = async () => { all = await ask('all?also=' + encodeURIComponent(now.unit)) }  // with the unit on the page, also when it is the example's
 const unitOf = id => all.units.find(u => u.id == id)
 function ruler() {
   const u = unitOf(now.unit)
@@ -124,7 +126,7 @@ function ruler() {
 
 async function open(unit, step, push = true) {
   now = await ask(`step?unit=${encodeURIComponent(unit)}&step=${encodeURIComponent(step)}`)
-  all = await ask('all')
+  await look()
   if (push) history.pushState(0, '', `#${unit}/${step}`)
   draw(); scrollTo(0, 0)
 }
@@ -187,8 +189,9 @@ async function units(push = true) {
 async function save(final) {
   clearTimeout(timer)
   const box = $('#text'), after = $('#after')
-  if (after && after.value != now.answer) { now.answer = after.value; await ask('write', {text: after.value, after: true}) }
-  if (box && (final || box.value != now.text)) { now.text = box.value; return ask('write', {text: box.value, final}) }
+  const at = now, send = async (key, box, more) => { const text = box.value, r = await ask('write', {text, ...more}); at[key] = text; return r }  // after a failure, the next save tries again
+  if (after && after.value != at.answer) await send('answer', after, {after: true})
+  if (box && (final || box.value != at.text)) return send('text', box, {final})
 }
 main.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(save, 600) })
 
@@ -204,7 +207,7 @@ document.addEventListener('click', async e => {
   if (b.id == 'reveal') { now = await ask('reveal', {}); return draw() }
   if (b.id == 'edit') return ask('open', {})
   if (b.id == 'help') { const kept = $('#result').innerHTML; now = await ask('help', {}); draw(); $('#result').innerHTML = kept; main.querySelector('.help:last-of-type').scrollIntoView({block: 'nearest'}); return }
-  if (b.id == 'wrote') { if (!$('#text').value.trim()) return $('#text').focus(); now = await save(true); all = await ask('all'); draw(); return $('.two').scrollIntoView({behavior: 'smooth'}) }
+  if (b.id == 'wrote') { if (!$('#text').value.trim()) return $('#text').focus(); now = await save(true); await look(); draw(); return $('.two').scrollIntoView({behavior: 'smooth'}) }
   if (b.id == 'check') {
     b.disabled = true; b.textContent = 'Checking'
     try { const r = await ask('check', {}); now.done = now.done || r.ok; all = await ask('all'); draw(r) } finally { b.disabled = false; b.textContent = 'Check' }

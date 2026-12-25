@@ -207,6 +207,89 @@ def test_author():
     t.expect(not found, 'author: mistakes in a step that needs a commit', found)
 
 
+def test_first_unit():
+    """Somebody is in the example when the first unit of their own appears."""
+    p = subprocess.run([sys.executable, '-c', """
+import shutil
+from by_hand import cli
+at = {'unit': '1-slug', 'step': '6-compare'}
+cli.write_note('1-slug', '1-plan', 'mine')
+shutil.copytree(cli.EXAMPLE / '2-slug-go', cli.UNITS / '1-own')
+print(cli.Page.where(None, at), [u['id'] for u in cli.units()], [u['id'] for u in cli.overview('1-slug')['units']], cli.step_data(**at)['early'], cli.units('../x') == cli.units())
+"""], env={**os.environ, 'BY_HAND_HOME': str(DATA / 'first'), 'PYTHONPATH': str(byhand.HERE.parent)}, capture_output=True, text=True)
+    t.expect(p.stdout == "('1-slug', '6-compare') ['1-own'] ['1-own', '1-slug'] True True\n", 'first unit: the example still answers', p.stdout + p.stderr)
+
+
+BROWSER = next(filter(None, map(shutil.which, ('chromium', 'google-chrome', 'chromium-browser'))), None)
+
+
+def in_browser(name, script, setup=lambda: None):
+    """Run a script in the page in a real browser, with a store of its own. The script calls say(...) at the end."""
+    said, came = [], threading.Event()
+
+    class Page(byhand.Page):
+        def do_GET(self):
+            if self.path != '/':
+                return super().do_GET()
+            tools = '''<script>
+const until = async f => { for (let i = 0; i < 200; i++) { const r = f(); if (r) return r; await new Promise(r => setTimeout(r, 50)) } throw Error('waited too long for ' + f) }
+const say = x => fetch('/said', {method: 'POST', body: JSON.stringify(x)}), press = s => $(s).click(), title = s => until(() => $('h1')?.textContent == s)
+const type = (s, text) => { $(s).value = text; $(s).dispatchEvent(new Event('input', {bubbles: true})) }
+'''
+            self.reply((byhand.HERE / 'page.html').read_bytes() + f'{tools};(async () => {{ {script} }})().catch(e => say(String(e)))</script>'.encode(), 'text/html')
+
+        def do_POST(self):
+            if self.path != '/said':
+                return super().do_POST()
+            said.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+            self.reply({})
+            came.set()
+    names = 'UNITS', 'WORK', 'lessons'
+    old, new = [getattr(byhand, n) for n in names], DATA / f'browser-{name}'
+    byhand.UNITS, byhand.WORK, byhand.lessons = new / 'units', new / 'work', lambda: byhand.UNITS if byhand.built(byhand.UNITS) else byhand.EXAMPLE
+    server = byhand.ThreadingHTTPServer(('127.0.0.1', 0), Page)
+    server.handle_error = lambda *_: None  # the full disk below is on purpose
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    setup()
+    p = subprocess.Popen([BROWSER, '--headless', '--no-sandbox', '--disable-gpu', f'--user-data-dir={new}/profile', f'http://127.0.0.1:{server.server_port}/'],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    came.wait(40)
+    byhand.stop_checks([p.pid])
+    p.wait()
+    server.shutdown()
+    for n, v in zip(names, old):
+        setattr(byhand, n, v)
+    return said[0] if said else 'nothing came back', new
+
+
+def test_page():
+    if not BROWSER:
+        return print('no Chromium or Chrome here, so the page itself is not tested')
+    Go = "press('[data-go=\"%d\"]'); await title('%s');"
+    own = lambda: shutil.copytree(byhand.EXAMPLE / '2-slug-go', byhand.UNITS / '1-own')
+    plan = byhand.read_parts(byhand.EXAMPLE / '1-slug/1-plan.md')[0]['title']
+    # the first save makes the learner's own unit appear
+    write = byhand.write_note
+
+    def write_and_build(*a):
+        write(*a)
+        if not byhand.built(byhand.UNITS):
+            own()
+    byhand.write_note = write_and_build
+    got, store = in_browser('example', f"""await title({plan!r}); type('#text', 'first'); await until(() => now.text == 'first')
+        type('#text', 'first and more'); await until(() => now.text == 'first and more'); press('[data-go="1"]'); await until(() => now.step != '1-plan' && $('#check'))
+        press('#home'); await title('Build it by hand'); say([$('#lost').hidden, all.units.map(u => u.id)])""")
+    byhand.write_note = write
+    t.expect(got == [True, ['1-own']] and 'first and more' in (store / 'work/1-slug/notes.txt').read_text(), 'page: the example goes on when an own unit appears', got)
+
+    def refuse(*a):
+        raise OSError(28, 'No space left on device')
+    byhand.write_note = refuse
+    got, _ = in_browser('full', f"await title({plan!r}); type('#text', 'x'); await until(() => !$('#lost').hidden); say([now.text, $('#text').value])")
+    byhand.write_note = write
+    t.expect(got == ['', 'x'], 'page: says so when nothing was saved', got)
+
+
 def small_unit(name, checks):
     """A unit that is only a checks.py."""
     unit = DATA / name
