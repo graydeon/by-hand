@@ -4,13 +4,12 @@ Checks fail on the starting files, pass on our solution, pass on the answers the
 time), pass on solutions written another way, and give a useful message for likely mistakes.
 Every test_*.py and *_test.go that comes with a unit is also run directly, and the Go solutions go through gofmt and go vet.
 """
-import ast, json, os, re, shutil, subprocess, sys, tempfile
+import ast, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from by_hand import cli as byhand
 
-HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix='by-hand-test-'))
 os.environ.update(PYTHONDONTWRITEBYTECODE='1', GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
 bad, count, files = [], 0, 0
@@ -22,14 +21,6 @@ def expect(ok, what, more=''):
     if not ok:
         bad.append(what)
         print('FAIL', what, '\n     ' + str(more).replace('\n', '\n     ') if more else '')
-
-
-def run(unit, step, folder):
-    p = subprocess.run([sys.executable, HERE / 'checklib.py', unit, step, folder], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    try:
-        return json.loads(p.stdout.splitlines()[-1])
-    except (ValueError, IndexError):
-        return {'ok': None, 'items': [{'ok': False, 'label': 'CHECKER CRASHED', 'error': p.stdout + p.stderr}]}
 
 
 def lay(name, *sources):
@@ -190,9 +181,8 @@ def test_unit(unit):
         (d / file).write_text(text.replace(old, new, -1 if every else 1))
         jobs.append((f'{unit.name}/{s}: mistake "{new.strip()[:50]}" says "{words}"', unit, s, d, False, words))
     with ThreadPoolExecutor(6) as pool:
-        for (what, _, _, _, want, words), r in zip(jobs, pool.map(lambda j: run(j[1], j[2], j[3]), jobs)):
-            said = json.dumps(r['items'], ensure_ascii=False, indent=1)
-            expect(r['ok'] is want and 'CHECKER CRASHED' not in said, what, byhand.plain(r))
+        for (what, _, _, _, want, words), r in zip(jobs, pool.map(lambda j: byhand.run_checks(j[1], j[2], j[3]), jobs)):
+            expect(r['ok'] is want and 'broke' not in r, what, byhand.plain(r))
             if words:
                 expect(words in byhand.plain(r), what + ' (message)', byhand.plain(r))
 

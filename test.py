@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests by-hand itself: the example units, the page's requests, and the commands. Needs Go."""
-import json, os, shutil, subprocess, sys, tempfile, threading, urllib.error, urllib.request
+import json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 DATA = Path(tempfile.mkdtemp(prefix='by-hand-data-'))
@@ -75,6 +75,45 @@ def test_checklib():
     for a, b, want in ((1572863, 1572864, False), (1767225601.0, 1767225600, False), (4e-7, 0, False), (3, 3.0, True), (0.1 + 0.2, 0.3, True),
                        (0.1 + 0.2 - 0.3, 0, True), (float('inf'), float('inf'), True), (float('nan'), float('nan'), True), ([1, (2,)], (1, [2]), True)):
         t.expect(checklib.same(a, b) is want, f'checklib: same({a}, {b}) is {want}')
+
+
+def checked(code, step, file='slug.py', unit=byhand.EXAMPLE / '1-slug'):
+    """The result of one step's checks for this text in the learner's file."""
+    mine = Path(tempfile.mkdtemp(dir=DATA)) / 'mine'
+    shutil.copytree(byhand.EXAMPLE / '1-slug/course-test/solution', mine)
+    (mine / file).write_text(code)
+    began = time.monotonic()
+    r = byhand.run_checks(unit, step, mine)
+    return r, r['items'][-1], time.monotonic() - began
+
+
+def small_unit(name, checks):
+    """A unit that is only a checks.py."""
+    unit = DATA / name
+    unit.mkdir()
+    (unit / 'checks.py').write_text(checks)
+    return unit
+
+
+def test_loops():
+    """Code that never ends is stopped, says so, and leaves nothing running."""
+    right = (byhand.EXAMPLE / '1-slug/course-test/solution/slug.py').read_text()
+    loop = lambda body: right.replace('clean = ""\n', f'clean = ""\n    while True:\n        {body}\n', 1)
+    r, last, took = checked(loop('print("here", clean)'), '2-words')
+    t.expect(not r['ok'] and 'loop that never ends' in last.get('tip', '') and took < 20 and len(json.dumps(r)) < 9000, 'loops: a loop that prints', (took, str(r)[:500]))
+    r, last, took = checked(loop('try: int(title)\n        except: pass'), '2-words')
+    t.expect(not r['ok'] and 'loop that never ends' in last.get('tip', '') and took < 20, 'loops: a loop with a bare except', (took, r))
+    unit = small_unit('loops', f'''import sys
+def step_1(t):
+    for c in "abcd":
+        t.command([{shutil.which("sh")!r}, "-c", sys.executable + " slug.py {DATA.name}; true"], lambda o: o.strip() == c, c, label=c)
+''')
+    r, last, took = checked('while True: print("here" * 99)', '1-x', unit=unit)
+    t.expect(not r['ok'] and 'loop that never ends' in last.get('tip', '') and took < 30 and len(r['items']) == 1, 'loops: a command that prints without end', (took, str(r)[:500]))
+    r, last, took = checked('while True: pass  # quiet', '1-x', unit=unit)
+    t.expect(not r['ok'] and 'loop that never ends' in last.get('tip', '') and took < 70, 'loops: a command that never ends', (took, r))
+    left = subprocess.run(['ps', '-eo', 'pid,args'], capture_output=True, text=True).stdout
+    t.expect(DATA.name not in left, 'loops: nothing is left running', left)
 
 
 def test_commands():

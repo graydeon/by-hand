@@ -125,7 +125,7 @@ def step_3(t):
               files={"sizes.js": RIGHT.replace("Math.floor", "")}, tips=[(always, "Which size is not a whole number of bytes?")])
 ```
 
-- In `t.command`, `code=1` means that the command has to fail, with any exit code. Tips see what it printed and its errors. It is stopped after a minute.
+- In `t.command`, `code=1` means that the command has to fail, with any exit code. Tips see what it printed and its errors. It is stopped after a minute, and then the checks of that step end.
 - The learner sees the tip of the first item that fails, and only the names of later ones. So put simple cases first, and put each tip on the case where that mistake shows first.
 - Accept every solution that follows the rules in the lesson. Do not check style, names inside functions or the exact wording of messages, unless the lesson asked for it.
 - The tips are the best part. For every mistake a learner is likely to make, find the wrong result it gives, and say what to look at. Never put the solution in a tip.

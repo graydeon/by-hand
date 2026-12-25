@@ -15,11 +15,14 @@ A unit's checks.py has one function per step: def step_3(t). It uses:
   t.item(ok, label, got=, want=, tip=)  anything else
 Tips are (test, message) pairs: the first test that is true of the result picks the message.
 """
-import ast, contextlib, importlib.util, io, json, math, os, pprint, re, shutil, signal, subprocess, sys, tempfile, traceback
+import ast, contextlib, importlib.util, io, json, math, os, pprint, re, shutil, signal, subprocess, sys, tempfile, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 LIMIT = 5  # seconds one piece of the learner's code may take
+MOST = 10_000_000  # bytes a program may print
+LATE = {'error': f'Still running after {LIMIT} seconds, or printing without end, so it was stopped.',
+        'tip': 'Look for a loop that never ends. A `while` loop needs something inside it that changes.'}
 
 
 class Stop(Exception):
@@ -50,16 +53,37 @@ def same(a, b):
     return a == b
 
 
+def capture(cmd, timeout, **more):
+    """subprocess.run for the learner's programs. One that prints without end would fill the memory, so that counts as too long."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        p, end = subprocess.Popen(cmd, stdout=out, stderr=err, stdin=subprocess.DEVNULL, **more), time.monotonic() + timeout
+        texts = lambda: [(f.seek(0), f.read(MOST).decode(errors='replace').replace('\r\n', '\n').replace('\r', '\n'))[1] for f in (out, err)]
+        while True:
+            try:
+                p.wait(0.1)
+                return subprocess.CompletedProcess(cmd, p.returncode, *texts())
+            except subprocess.TimeoutExpired:
+                if time.monotonic() > end or os.fstat(out.fileno()).st_size + os.fstat(err.fileno()).st_size > MOST:
+                    p.kill()
+                    p.wait()
+                    raise subprocess.TimeoutExpired(cmd, timeout, *texts()) from None
+
+
 @contextlib.contextmanager
-def limit(seconds=LIMIT):
+def limit(t, seconds=LIMIT):
     def stop(*_):
+        signal.signal(signal.SIGALRM, give_up)
         raise TooLong
+
+    def give_up(*_):  # an "except:" with nothing after it swallowed the first one
+        t.item(False, 'Your code never finishes', **LATE)
+        t.finish()
     signal.signal(signal.SIGALRM, stop)
-    signal.alarm(seconds)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 1)
     try:
         yield
     finally:
-        signal.alarm(0)
+        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 class Checks:
@@ -76,7 +100,9 @@ class Checks:
     def item(self, ok, label, **more):
         for k, v in more.items():
             if v is not None and not isinstance(v, str):
-                more[k] = show(v)
+                more[k] = v = show(v)
+            if v and len(v) > 3000:
+                more[k] = v[:3000] + ' ...'
         self.items.append({'ok': bool(ok), 'label': label, **{k: v for k, v in more.items() if v}})
         return ok
 
@@ -84,6 +110,13 @@ class Checks:
         self.item(False, label, **more)
         raise Stop
 
+    def finish(self):
+        """Print the result as the last line and end here, whatever the learner's code still has running or planned."""
+        os.chdir('/')
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        sys.stdout.flush()
+        print('\n' + json.dumps({'ok': bool(self.items) and all(i['ok'] for i in self.items), 'items': self.items}), file=sys.__stdout__, flush=True)
+        os._exit(0)
     def need(self, file):
         path = self.dir / file
         if not path.exists():
@@ -95,8 +128,7 @@ class Checks:
 
     def explain(self, e, file=None):
         if isinstance(e, TooLong):
-            return {'error': f'Still running after {LIMIT} seconds, so it was stopped.',
-                    'tip': 'Look for a loop that never ends. A `while` loop needs something inside it that changes.'}
+            return dict(LATE)
         if isinstance(e, SyntaxError) and e.filename and str(self.dir) in str(e.filename):
             return {'error': f'{Path(e.filename).name} line {e.lineno}: {(e.text or "").strip()}\n{type(e).__name__}: {e.msg}',
                     'tip': 'Python could not read the file. The mistake is on that line or the one just above it.'}
@@ -142,7 +174,7 @@ class Checks:
             spec = importlib.util.spec_from_file_location(name or path.stem, path)
             self.module = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = self.module
-            with contextlib.redirect_stdout(out), limit():
+            with contextlib.redirect_stdout(out), limit(self):
                 spec.loader.exec_module(self.module)
         except (Exception, SystemExit, TooLong) as e:
             why = self.explain(e, file)
@@ -164,7 +196,7 @@ class Checks:
     def do(self, f, args):
         out = io.StringIO()
         try:
-            with contextlib.redirect_stdout(out), limit():
+            with contextlib.redirect_stdout(out), limit(self):
                 return f(*args), out.getvalue(), None
         except (Exception, SystemExit, TooLong) as e:
             return None, out.getvalue(), e
@@ -181,7 +213,10 @@ class Checks:
                 if self.true(test, e) and not self.true(test, Exception()):
                     why['tip'] = tip
                     break
-            return self.item(False, label, want=show(want), printed=printed, **why)
+            self.item(False, label, want=show(want), printed=printed, **why)
+            if isinstance(e, TooLong):
+                raise Stop  # the other cases would take as long, and all of them together too long
+            return False
         good = self.true(ok, got) if ok else same(got, want)
         tip = None
         if not good:
@@ -206,6 +241,8 @@ class Checks:
             if says and not says(str(e)):
                 return self.item(False, label, got=f'ValueError: {e}', tip='It raised, but the message should say what to do instead.')
             return self.item(True, label, got=f'ValueError: {e}')
+        if isinstance(e, TooLong):
+            self.stop(label, want='a ValueError', printed=printed, **LATE)
         if e:
             why = self.explain(e)
             if isinstance(e, SystemExit):
@@ -226,12 +263,10 @@ class Checks:
         """Run the learner's program. Returns (exit code or None if it never ended, output, errors)."""
         env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONIOENCODING': 'utf-8'}
         try:
-            p = subprocess.run([sys.executable, *map(str, args)], cwd=cwd or self.dir, env=env, text=True, errors='replace',
-                               capture_output=True, timeout=LIMIT, stdin=subprocess.DEVNULL)
+            p = capture([sys.executable, *map(str, args)], LIMIT, cwd=cwd or self.dir, env=env)
             return p.returncode, p.stdout, p.stderr
         except subprocess.TimeoutExpired as e:
-            out = e.stdout or ''
-            return None, out if isinstance(out, str) else out.decode(errors='replace'), ''
+            return None, e.stdout, ''
 
     def trace(self, err):
         """The end of a traceback: the learner's last line and the error."""
@@ -250,8 +285,7 @@ class Checks:
         label = label or 'python3 ' + ' '.join(map(str, args))
         rc, out, err = self.program(args, cwd)
         if rc is None:
-            return self.item(False, label, printed=out[-600:], error=f'Still running after {LIMIT} seconds, so it was stopped.',
-                             tip='Look for a loop that never ends.')
+            self.stop(label, printed=out[-600:], **LATE)
         if 'Traceback' in err or 'SyntaxError' in err or 'IndentationError' in err:
             last = err.strip().splitlines()[-1]
             kind = getattr(__builtins__, last.split(':')[0], Exception) if not isinstance(__builtins__, dict) else __builtins__.get(last.split(':')[0], Exception)
@@ -287,10 +321,9 @@ class Checks:
         for name, text in dict(files).items():
             (self.dir / name).write_text(text)
         try:
-            p = subprocess.run([*map(str, args)], cwd=self.dir, text=True, errors='replace', capture_output=True,
-                               timeout=60, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            return self.item(False, label, error='Still running after a minute, so it was stopped.', tip='Look for a loop that never ends.')
+            p = capture([*map(str, args)], 60, cwd=self.dir)
+        except subprocess.TimeoutExpired as e:
+            self.stop(label, printed=e.stdout[-600:], error=LATE['error'].replace(f'{LIMIT} seconds', 'a minute'), tip=LATE['tip'])
         good = self.true(ok, p.stdout) and (code is None or bool(p.returncode) == bool(code))
         tip = None if good else next((text for test, text in tips if self.true(test, p.stdout + p.stderr)), None)
         errors = p.stderr.replace(str(self.dir) + '/', '').strip()[-900:]
@@ -398,10 +431,9 @@ class Checks:
     def go_run(self, args, ok, want, label=None, tips=(), code=0, cwd=None):
         label = label or 'go run . ' + ' '.join(args)
         try:
-            p = subprocess.run([self.tmp / 'prog', *args], cwd=cwd or self.dir, text=True, errors='replace',
-                               capture_output=True, timeout=LIMIT, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            return self.item(False, label.strip(), error=f'Still running after {LIMIT} seconds, so it was stopped.', tip='Look for a loop that never ends.')
+            p = capture([self.tmp / 'prog', *args], LIMIT, cwd=cwd or self.dir)
+        except subprocess.TimeoutExpired as e:
+            self.stop(label.strip(), printed=e.stdout[-600:], error=LATE['error'], tip='Look for a loop that never ends.')
         if 'panic:' in p.stderr:
             head = re.search(r'panic: (.*)', p.stderr)[1]
             at = next((m for m in re.finditer(r'/([\w.-]+\.go):(\d+)', p.stderr) if (self.dir / m[1]).exists()), None)
@@ -606,11 +638,10 @@ def main(unit, step, mine):
         getattr(checks, 'step_' + step.split('-')[0])(t)
     except Stop:
         pass
-    finally:
-        os.chdir('/')
+    except BaseException:
         shutil.rmtree(t.tmp, ignore_errors=True)
-    # the learner's code must not be able to add to this line, so it goes to the real stdout last
-    print('\n' + json.dumps({'ok': bool(t.items) and all(i['ok'] for i in t.items), 'items': t.items}))
+        raise
+    t.finish()
 
 
 if __name__ == '__main__':

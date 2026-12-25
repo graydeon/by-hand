@@ -18,7 +18,7 @@ and work/progress.txt has one line per event.
 Settings: BY_HAND_HOME (another folder for all of that), BY_HAND_EDITOR (such as "code"), BY_HAND_PORT (8497).
 """
 import datetime as dt
-import html, json, os, re, shlex, shutil, subprocess, sys, threading, urllib.parse, urllib.request, webbrowser
+import contextlib, html, json, os, re, shlex, shutil, signal, subprocess, sys, threading, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -164,17 +164,40 @@ def write_note(unit, key, text):
     (WORK / unit / 'notes.txt').write_text(''.join(f'[{k}]\n{v}\n\n' for k, v in all_notes.items()))
 
 
-def check(unit, step):
-    """Run the unit's checks on a copy of the learner's folder, in another process, and return the result."""
-    folder(unit)
+RUNNING = set()  # process groups of checks
+
+
+def stop_checks(groups):
+    """End checks together with the learner's programs that they started."""
+    for g in list(groups):
+        with contextlib.suppress(OSError):  # nothing left to stop
+            os.killpg(g, signal.SIGKILL)
+
+
+def run_checks(unit, step, mine):
+    """Run a step's checks in another process. unit and mine are folders."""
+    p = subprocess.Popen([sys.executable, '-B', HERE / 'checklib.py', unit, step, mine], text=True, errors='replace',
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, start_new_session=True)
+    RUNNING.add(p.pid)
+    err = ''
     try:
-        p = subprocess.run([sys.executable, '-B', HERE / 'checklib.py', lessons() / unit, step, WORK / unit],
-                           capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
-        result = json.loads(p.stdout.splitlines()[-1])
-    except (subprocess.TimeoutExpired, ValueError, IndexError) as e:
-        err = getattr(e, 'stderr', None) or (p.stderr if isinstance(e, (ValueError, IndexError)) else '')
-        result = {'ok': False, 'items': [{'ok': False, 'label': 'The checker itself broke. This is not your code.',
-                                          'error': str(err)[-1500:]}]}
+        out, err = p.communicate(timeout=180)
+        return json.loads(out.splitlines()[-1])
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'items': [{'ok': False, 'label': 'The checks took more than three minutes, so they were stopped.',
+                                        'tip': 'Look for a loop that never ends, or for something very slow.'}]}
+    except (ValueError, IndexError):
+        return {'ok': False, 'broke': True, 'items': [{'ok': False, 'label': 'The checker itself broke. This is not your code.', 'error': err[-1500:]}]}
+    finally:
+        stop_checks([p.pid])
+        RUNNING.discard(p.pid)
+        p.wait()
+
+
+def check(unit, step):
+    """Check a copy of the learner's folder, and keep the result."""
+    folder(unit)
+    result = run_checks(lessons() / unit, step, WORK / unit)
     note(f'{unit}/{step}', 'passed' if result['ok'] else 'failed')
     (WORK / unit / 'last-check.txt').write_text(f'{step}\n\n' + plain(result))
     return result
@@ -439,6 +462,7 @@ def serve(browser):
     try:
         server.serve_forever()
     except KeyboardInterrupt:
+        stop_checks(RUNNING)
         print()
 
 
