@@ -15,7 +15,7 @@ A unit's checks.py has one function per step: def step_3(t). It uses:
   t.item(ok, label, got=, want=, tip=)  anything else
 Tips are (test, message) pairs: the first test that is true of the result picks the message.
 """
-import ast, contextlib, importlib.util, io, json, os, pprint, re, shutil, signal, subprocess, sys, tempfile, traceback
+import ast, contextlib, importlib.util, io, json, math, os, pprint, re, shutil, signal, subprocess, sys, tempfile, traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -45,8 +45,8 @@ def same(a, b):
         return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
     if isinstance(a, bool) or isinstance(b, bool):
         return a is b
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return abs(a - b) < 1e-6 * max(1, abs(a), abs(b))
+    if isinstance(a, float) and isinstance(b, (int, float)) or isinstance(b, float) and isinstance(a, int):
+        return math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-12) or a != a and b != b
     return a == b
 
 

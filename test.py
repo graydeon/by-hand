@@ -6,7 +6,7 @@ from pathlib import Path
 DATA = Path(tempfile.mkdtemp(prefix='by-hand-data-'))
 os.environ['BY_HAND_HOME'] = str(DATA)
 sys.dont_write_bytecode = True
-from by_hand import cli as byhand, unittests as t
+from by_hand import checklib, cli as byhand, unittests as t
 
 
 def test_program():
@@ -70,6 +70,13 @@ def test_program():
     server.shutdown()
 
 
+def test_checklib():
+    """The parts of checklib.py that the example units do not reach."""
+    for a, b, want in ((1572863, 1572864, False), (1767225601.0, 1767225600, False), (4e-7, 0, False), (3, 3.0, True), (0.1 + 0.2, 0.3, True),
+                       (0.1 + 0.2 - 0.3, 0, True), (float('inf'), float('inf'), True), (float('nan'), float('nan'), True), ([1, (2,)], (1, [2]), True)):
+        t.expect(checklib.same(a, b) is want, f'checklib: same({a}, {b}) is {want}')
+
+
 def test_commands():
     env = {**os.environ, 'HOME': str(DATA / 'home'), 'PYTHONPATH': str(byhand.HERE.parent)}
     skills = DATA / 'home/.claude/skills'
@@ -111,8 +118,9 @@ if __name__ == '__main__':
     for u in byhand.built(byhand.EXAMPLE):
         t.test_unit(u)
         print(u.name, 'done', flush=True)
-    test_commands()
-    test_program()
+    for name, test in list(globals().items()):
+        if name.startswith('test_'):
+            test()
     failed = t.report()
     shutil.rmtree(DATA, ignore_errors=True)
     sys.exit(failed)
