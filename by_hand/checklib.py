@@ -15,7 +15,7 @@ A unit's checks.py has one function per step: def step_3(t). It uses:
   t.item(ok, label, got=, want=, tip=)  anything else
 Tips are (test, message) pairs: the first test that is true of the result picks the message.
 """
-import ast, contextlib, importlib.util, io, json, math, os, pprint, re, shutil, signal, subprocess, sys, tempfile, time, traceback
+import ast, contextlib, copy, importlib.util, io, json, math, os, pprint, re, shutil, signal, subprocess, sys, tempfile, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -84,6 +84,13 @@ def limit(t, seconds=LIMIT):
         yield
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+def copies(args):
+    try:
+        return copy.deepcopy(args)
+    except Exception:  # some things cannot be copied, such as an open file
+        return args
 
 
 class Checks:
@@ -202,10 +209,11 @@ class Checks:
             return None, out.getvalue(), e
 
     def call(self, name, *args, want=None, label=None, shown=None, tips=(), ok=None):
-        """ok(got) may replace the comparison with want."""
+        """ok(got) may replace the comparison with want. The function gets copies of the arguments, so that one that
+        changes them cannot spoil the next check. If that change is the point: t.do(t.fn(name), [rows]), then look at rows."""
         f = self.fn(name)
         label = label or f"{name}({shown or ', '.join(show(a) for a in args)})"
-        got, printed, e = self.do(f, args)
+        got, printed, e = self.do(f, copies(args))
         if e:
             why = self.explain(e)
             for test, tip in tips:
@@ -236,7 +244,7 @@ class Checks:
     def raises(self, name, *args, label=None, says=None):
         f = self.fn(name)
         label = label or f"{name}({', '.join(show(a) for a in args)}) raises ValueError"
-        got, printed, e = self.do(f, args)
+        got, printed, e = self.do(f, copies(args))
         if isinstance(e, ValueError):
             if says and not says(str(e)):
                 return self.item(False, label, got=f'ValueError: {e}', tip='It raised, but the message should say what to do instead.')

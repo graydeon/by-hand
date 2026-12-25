@@ -97,6 +97,9 @@ def test_odd_code():
     (mine / '.#slug.py').symlink_to('me@here.1234')  # Emacs makes these
     r = byhand.run_checks(byhand.EXAMPLE / '1-slug', '2-words', mine)
     t.expect(r['ok'], "odd code: an editor's lock file", r)
+    unit = small_unit('changes', 'ROWS = [3, 1, 2]\ndef step_1(t):\n    t.load("slug.py")\n    t.call("same", ROWS, want=ROWS)\n    t.call("first", ROWS, want=3)\n')
+    r = checked('def same(rows):\n    rows.insert(0, 9)\n    return rows\ndef first(rows): return rows[0]\n', '1-x', unit=unit)[0]
+    t.expect([i['ok'] for i in r['items']] == [False, True], 'odd code: a function that changes its arguments', r)
     unit = small_unit('raises', 'def step_1(t):\n    t.run(["slug.py", "a"], lambda o: o.split("-")[3] == "x", "x", tips=[(lambda o: "a" in o, "THE TIP")])\n')
     r, last, _ = checked(right, '1-x', unit=unit)
     t.expect(last.get('tip') == 'THE TIP', 'odd code: output that the check cannot take apart', r)
