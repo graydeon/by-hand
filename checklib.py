@@ -322,6 +322,7 @@ class Checks:
           (r'non-constant format string', 'Printf and Errorf want the text first, with %s where the value goes: fmt.Errorf("no column %s", name).'),
           (r'append\(.* is not used', 'append gives back the longer slice, and here nobody keeps it. Store it: rows = append(rows, ...).'),
           (r'declared and not used: (\w+)', r'Go refuses a variable nobody uses. Use \1, or write _ in its place if you do not need it. If \1 already exists outside these { }, := made a second one here: write = to change the first.'),
+          (r'(\w+) declared and not used$', r'Go refuses a variable nobody uses. Use \1, or write _ in its place if you do not need it. If \1 already exists outside these { }, := made a second one here: write = to change the first.'),
           (r'"([\w/]+)" imported and not used', r'Go refuses an import nobody uses. Use \1 or delete that import line.'),
           (r'undefined: (\w+)\.([a-z])(\w*)|name ([a-z]\w*) not exported by package (\w+)', 'What you use from a package starts with a capital letter, like strings.SplitN or fmt.Println.'),
           (r'undefined: (\w+)\.(\w+)', r'The package \1 has no \2. go doc \1 lists what it has.'),
