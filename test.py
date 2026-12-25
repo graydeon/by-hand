@@ -168,6 +168,7 @@ def test_author():
         unit = DATA / 'author' / name
         shutil.copytree(byhand.EXAMPLE / '1-slug', unit)
         for file, text in more:
+            (unit / file).parent.mkdir(exist_ok=True)
             (unit / file).write_text(text)
         for file, old, new in changes:
             text = (unit / file).read_text()
@@ -191,6 +192,14 @@ def test_author():
     top = 'import sys\n\nif sys.version_info < (3, 8):\n    sys.exit("too old")\n'
     got = applied('```python\nif __name__ == "__main__":\n    print(1)\n```\n', 'a.py', top + '\nif __name__ == "__main__":\n    pass\n')
     t.expect(got.startswith(top) and 'print(1)' in got and 'pass' not in got, 'author: an if above the main one stays', got)
+    found = tested('1-lang', ('6-compare.md', 'lang: python\n', ''))
+    t.expect(len(found) == 1 and '6-compare' in found[0], 'author: a compare step without lang', found)
+    for n, line in enumerate(('return text[:limit]', 'return text[:')):
+        found = tested(f'1-notes{n}', ('6-compare.md', '=== note text = re.sub(', f'=== note {line}\nOne.\n\n=== note text = re.sub('))
+        t.expect(len(found) == 1 and 'note' in found[0], 'author: two notes on one line', found)
+    found = tested('1-data', ('start/test_slug.py', 'assert ', 'open("data/a.txt")\nassert '), ('course-test/solution/test_slug.py', 'assert ', 'open("data/a.txt")\nassert '),
+                   more=[('start/data/a.txt', 'a')])
+    t.expect(not found, 'author: tests that read sample data from a folder', found)
     found = tested('1-words', more=[('course-test/mistakes.py', 'MISTAKES = [(2, "week-end", "slug.py", "clean.split()", "clean")]')])
     t.expect(len(found) == 1 and '(message)' in found[0], 'author: words that are only in the name of a later item', found)
     found = tested('2-commit', ('checks.py', 'def step_4(t):\n', 'def step_4(t):\n    t.committed("slug.py")\n'),
@@ -280,6 +289,10 @@ def test_commands():
     byhand.note('3-slug/2-words', 'passed')
     t.expect('Code steps: 1 alone' in cli('record')[1], 'commands: record adds up only what it lists', cli('record')[1])
     t.expect(str(byhand.UNITS / '4-') in cli('path')[1], 'commands: path counts on')
+    shutil.copytree(byhand.EXAMPLE / '1-slug', byhand.UNITS / '1-slug')
+    code, out = cli('test', '1')
+    t.expect(code == 1 and 'another name than the example' in out, 'commands: test refuses the name of the example', out)
+    shutil.rmtree(byhand.UNITS / '1-slug')
     t.expect(cli('nonsense')[0] == 1 and cli('--help')[0] == 0, 'commands: help')
 
 

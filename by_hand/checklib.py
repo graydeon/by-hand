@@ -124,6 +124,7 @@ class Checks:
         sys.stdout.flush()
         print('\n' + json.dumps({'ok': bool(self.items) and all(i['ok'] for i in self.items), 'items': self.items}), file=sys.__stdout__, flush=True)
         os._exit(0)
+
     def need(self, file):
         path = self.dir / file
         if not path.exists():
@@ -531,9 +532,7 @@ class Checks:
 
         def attempt(source):
             d = Path(tempfile.mkdtemp(dir=self.tmp))
-            for p in self.dir.iterdir():
-                if p.is_file():
-                    shutil.copy(p, d)
+            shutil.copytree(self.dir, d, dirs_exist_ok=True)
             (d / module).write_text(source)
             return self.program([test_file], d), d
 

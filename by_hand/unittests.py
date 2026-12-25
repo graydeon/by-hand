@@ -123,11 +123,14 @@ def shape(unit):
             expect(f'def step_{n}(' in checks, f'{name}: has checks')
         if meta['kind'] == 'write':
             expect('good' in parts and 'ask' in parts, f'{name}: has a good version and a question')
-        if meta['kind'] == 'compare':
-            theirs = (unit / 'original' / meta['theirs']).read_text()
-            for k in parts:
-                if k.startswith('note '):
-                    expect(k[5:] in theirs, f'{name}: note points at a real line', k)
+        need = {'code': {'file'}, 'compare': {'lang', 'mine', 'theirs'}}.get(meta['kind'], set()) - meta.keys()
+        expect(not need, f'{name}: has the lines its kind needs', f'missing: {", ".join(sorted(need))}')
+        if meta['kind'] == 'compare' and not need:
+            theirs, taken = (unit / 'original' / meta['theirs']).read_text().split('\n'), [None]
+            for k in re.findall(r'^=== note (.+?) *$', p.read_text(), re.M):  # not parts: that has the same words only once
+                at = next((i for i, l in enumerate(theirs) if k in l), None)
+                expect(at not in taken, f'{name}: note points at a real line that has no other note', k)
+                taken.append(at)
         for text in parts.values():
             words = len(re.sub(r'```[\s\S]*?```', '', text).split())
             expect(words <= 280, f'{name}: short enough to read', f'{words} words')
@@ -145,7 +148,7 @@ def shape(unit):
 
 def test_unit(unit):
     steps = shape(unit)
-    test, n = unit / 'course-test', unit.name.split('-')[0]
+    test, n = unit / 'course-test', unit.name
     code = [(s, m, p) for s, (m, p) in steps if m['kind'] == 'code']
     jobs = []
     # 1. the starting files fail every step, and say something
@@ -212,6 +215,7 @@ def main(numbers):
               f'No finished unit in {byhand.UNITS}. A unit counts once it has a unit.txt. To test one without it, give its number.', file=sys.stderr)
         return 1
     for u in own:
+        expect(not (byhand.EXAMPLE / u.name).exists(), f'{u.name}: has another name than the example, which has work of its own')
         test_unit(u)
         print(u.name, 'done', flush=True)
         if not (u / 'unit.txt').exists():
