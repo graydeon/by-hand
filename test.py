@@ -140,6 +140,18 @@ def test_old_git():
     t.expect(p.stdout == 'True\n', 'old git: a unit opens', p.stdout + p.stderr)
 
 
+def test_text():
+    """Lessons on the page say what the file says."""
+    for text, want in (('`a ** 2` and `b ** 2`', '<p><code>a ** 2</code> and <code>b ** 2</code></p>'),
+                       ('**Bold with `code`** and [`x`](https://x.y)', '<p><b>Bold with <code>code</code></b> and <a href="https://x.y" target=_blank rel=noreferrer><code>x</code></a></p>'),
+                       ('1. One\n\n2. Two\n3. Three', '<ol start=1><li>One</li></ol>\n<ol start=2><li>Two</li><li>Three</li></ol>')):
+        t.expect(byhand.markup(text) == want, f'text: {text!r}', byhand.markup(text))
+    text = 'return f"{folder}/{name}"'
+    byhand.read_parts, real = lambda path: ({'kind': 'code'}, {'body': f'`{text}`'}), byhand.read_parts
+    t.expect(f'<code>{text}</code>' in byhand.step_data('1-slug', '2-words')['body'], 'text: braces in code')
+    byhand.read_parts = real
+
+
 def small_unit(name, checks):
     """A unit that is only a checks.py."""
     unit = DATA / name

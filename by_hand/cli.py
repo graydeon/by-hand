@@ -253,10 +253,11 @@ def color(code, lang):
 
 
 def inline(s):
-    s = html.escape(s, quote=False)
-    s = re.sub(r'`([^`]+)`', r'<code>\1</code>', s)
+    code = re.findall(r'`([^`]+)`', s := html.escape(s, quote=False))
+    s = re.sub(r'`[^`]+`', '\0', s)  # out of the way, because ** and [ ] mean something else in code
     s = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>', s)
-    return re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', r'<a href="\2" target=_blank rel=noreferrer>\1</a>', s)
+    s = re.sub(r'\[([^\]]+)\]\((https?://[^)\s]+)\)', r'<a href="\2" target=_blank rel=noreferrer>\1</a>', s)
+    return re.sub('\0', lambda _: f'<code>{code.pop(0)}</code>', s)
 
 
 def markup(text):
@@ -278,7 +279,8 @@ def markup(text):
                     items.append(nxt[n.end():])
                 else:
                     items[-1] += ' ' + nxt.strip()
-            out.append(f'<{tag}>' + ''.join(f'<li>{inline(i)}</li>' for i in items) + f'</{tag}>')
+            start = f' start={int(m[1][:-2])}' if tag == 'ol' else ''  # a blank line or code between two items makes two lists
+            out.append(f'<{tag}{start}>' + ''.join(f'<li>{inline(i)}</li>' for i in items) + f'</{tag}>')
         elif line.startswith('## '):
             out.append(f'<h2>{inline(line[3:])}</h2>')
         elif line.strip():
@@ -304,7 +306,6 @@ def overview():
 def step_data(unit, step):
     mine = folder(unit)
     meta, parts = read_parts(lessons() / unit / f'{step}.md')
-    parts = {k: v.replace('{folder}', str(mine).replace(str(Path.home()), '~')) for k, v in parts.items()}
     s = progress().get(f'{unit}/{step}', {})
     written = notes(unit)
     seen = [h for h in HELP if h in s.get('help', []) and h in parts]
