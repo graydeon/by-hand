@@ -91,7 +91,7 @@ class Checks:
         self.unit, self.real, self.items, self.module = Path(unit), Path(mine), [], None
         self.tmp = Path(tempfile.mkdtemp(prefix='by-hand-'))
         self.dir = self.tmp / 'work'
-        shutil.copytree(self.real, self.dir, ignore=shutil.ignore_patterns('before', '__pycache__', 'last-check.txt'))
+        shutil.copytree(self.real, self.dir, ignore_dangling_symlinks=True, ignore=shutil.ignore_patterns('before', '__pycache__', 'last-check.txt'))
         os.chdir(self.dir)
         sys.path.insert(0, str(self.dir))
         sys.dont_write_bytecode = True

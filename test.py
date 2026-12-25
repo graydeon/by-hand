@@ -92,6 +92,11 @@ def test_odd_code():
     right = (byhand.EXAMPLE / '1-slug/course-test/solution/slug.py').read_text()
     r = checked(right + 'import atexit\natexit.register(print, "bye")\n', '2-words')[0]
     t.expect(r['ok'], 'odd code: something printed at the very end', r)
+    mine = Path(tempfile.mkdtemp(dir=DATA)) / 'mine'
+    shutil.copytree(byhand.EXAMPLE / '1-slug/course-test/solution', mine)
+    (mine / '.#slug.py').symlink_to('me@here.1234')  # Emacs makes these
+    r = byhand.run_checks(byhand.EXAMPLE / '1-slug', '2-words', mine)
+    t.expect(r['ok'], "odd code: an editor's lock file", r)
     unit = small_unit('raises', 'def step_1(t):\n    t.run(["slug.py", "a"], lambda o: o.split("-")[3] == "x", "x", tips=[(lambda o: "a" in o, "THE TIP")])\n')
     r, last, _ = checked(right, '1-x', unit=unit)
     t.expect(last.get('tip') == 'THE TIP', 'odd code: output that the check cannot take apart', r)
