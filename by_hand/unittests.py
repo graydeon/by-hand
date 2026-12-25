@@ -76,11 +76,15 @@ def apply(answer, folder, default):
             for m in re.finditer(r'^(func(?: \([^)]*\))? \w+|(?:type|var|const) (?:\w+|\())' + end, code, re.S | re.M):
                 pat = re.compile('^' + re.escape(m[1]) + end, re.S | re.M)
                 old = pat.sub(lambda _: m[0], old) if pat.search(old) else old + '\n' + m[0]
-            # the import list: whatever the code uses
-            top = old[:old.find('\nfunc ')]
-            std = sorted({'errors', 'fmt', 'os', 'strings', 'strconv', 'time', 'sort', 'testing', *re.findall(r'^(?:import )?\t?"([\w./-]+)"$', top, re.M)})
+            # the import list: whatever the code uses, of the usual packages and those that the file or the answer imports
+            top = old[:old.find('\nfunc ')] + '\n' + code
+            std = sorted({*'bufio bytes cmp errors fmt maps math os regexp slices sort strconv strings testing time unicode'.split(),
+                          *re.findall(r'^(?:import )?\t?"([\w./-]+)"$', top, re.M)})
             used = [p for p in std if re.search(rf'(?<![\w."]){p.split("/")[-1]}\.[A-Z]', re.sub(r'"[^"\n]*"', '', old))]
-            old = re.sub(r'^import (\([^)]*\)|"[\w./-]+")\n', 'import (\n' + ''.join(f'\t"{p}"\n' for p in used) + ')\n', old, count=1, flags=re.M)
+            block = 'import (\n' + ''.join(f'\t"{p}"\n' for p in used) + ')\n'
+            old, there = re.subn(r'^import (\([^)]*\)|"[\w./-]+")\n', block, old, count=1, flags=re.M)
+            if used and not there:
+                old = re.sub(r'^package \w+\n', lambda m: m[0] + '\n' + block, old, count=1, flags=re.M)
             path.write_text(old)
             continue
         if path.name.startswith('test_') and 'print(' in old and 'def ' not in code:

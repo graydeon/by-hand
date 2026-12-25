@@ -189,6 +189,8 @@ def test_author():
     got = applied('```go\nvar two = 2\n\nconst (\n\tthree = 3\n)\n\ntype pair struct {\n\ta, b int\n}\n\nfunc double(n int) int { return two * n }\n\nfunc long(\n\tn int,\n) int {\n\treturn n\n}\n```\n', 'a.go', go)
     want = go.replace('return 0', 'return two * n').replace('import "fmt"', 'import (\n\t"fmt"\n)') + '\nvar two = 2\n\nconst (\n\tthree = 3\n)\n\ntype pair struct {\n\ta, b int\n}\n\nfunc long(\n\tn int,\n) int {\n\treturn n\n}\n'
     t.expect(got == want, 'author: everything in a Go answer arrives', got)
+    got = applied('```go\nimport "path/filepath"\n\nfunc last(p string) string { return slices.Max([]string{filepath.Base(p)}) }\n```\n', 'b.go', 'package main\n\nfunc main() {}\n')
+    t.expect(got.startswith('package main\n\nimport (\n\t"path/filepath"\n\t"slices"\n)\n\nfunc main'), 'author: a Go answer that needs more packages', got)
     top = 'import sys\n\nif sys.version_info < (3, 8):\n    sys.exit("too old")\n'
     got = applied('```python\nif __name__ == "__main__":\n    print(1)\n```\n', 'a.py', top + '\nif __name__ == "__main__":\n    pass\n')
     t.expect(got.startswith(top) and 'print(1)' in got and 'pass' not in got, 'author: an if above the main one stays', got)

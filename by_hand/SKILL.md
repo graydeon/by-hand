@@ -85,7 +85,7 @@ The page understands paragraphs, `- ` and `1. ` lists, `## ` headings, `code`, *
 
 A test puts the answers into the learner's files one after another, so the fences in `=== answer` matter:
 
-- `python` and `go`: whole functions or whole blocks. They replace the ones with the same name.
+- `python` and `go`: whole functions or whole blocks. They replace the ones with the same name, and new ones are added. In Go, the usual one-word packages such as `strings` and `slices` are imported by themselves. If the answer needs another one, put `import "path/filepath"` at its top.
 - Any other language: the whole file each time, as it is after that step. What later steps add is still empty in it.
 - For another file than the step's, name it: ` ```python test_when.py `.
 - A fence in the answer that is not meant for a file is marked `sketch`: ` ```python sketch `.
