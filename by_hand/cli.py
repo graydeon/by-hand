@@ -77,7 +77,7 @@ def events():
         lines = (WORK / 'progress.txt').read_text().splitlines()
     except FileNotFoundError:
         return []
-    return [(l[:16], *l[17:].split(' ', 1)) for l in lines if l[17:].count(' ')]
+    return [(l[:16], *l[17:].rsplit(' ', 1)) for l in lines if l[17:].count(' ')]  # a unit's name may have a space in it
 
 
 def progress():
@@ -531,7 +531,7 @@ def record():
             if st.get('how'):
                 title = read_parts(lessons() / u['id'] / f'{s}.md')[0]['title']
                 print(f"  {st['when'][:10]}  {st['how']:17} {title}")
-    hows = [s['how'] for s in state.values() if s.get('how')]
+    hows = [state[at]['how'] for u in units() for s in u['steps'] if state.get(at := f"{u['id']}/{s}", {}).get('how')]
     print('\nCode steps: ' + ', '.join(f'{hows.count(h)} {h}' for h in
           ('alone', 'with a hint', 'with the advisor', 'with the answer')))
 

@@ -152,6 +152,11 @@ def test_text():
     byhand.read_parts = real
 
 
+def test_record():
+    byhand.note('1-two words/2-words', 'passed')
+    t.expect(byhand.progress().get('1-two words/2-words', {}).get('done'), 'record: a unit with a space in its name', byhand.events())
+
+
 def small_unit(name, checks):
     """A unit that is only a checks.py."""
     unit = DATA / name
@@ -214,6 +219,9 @@ def test_commands():
     code, out = cli('test', '3')
     t.expect(code == 0 and '3-slug done' in out and 'no unit.txt yet' in out, 'commands: test runs a unit that has no unit.txt yet', out)
     t.expect(cli('test')[0] == 1, 'commands: test without a number leaves out unfinished units')
+    byhand.note('1-slug/2-words', 'passed')
+    byhand.note('3-slug/2-words', 'passed')
+    t.expect('Code steps: 1 alone' in cli('record')[1], 'commands: record adds up only what it lists', cli('record')[1])
     t.expect(str(byhand.UNITS / '4-') in cli('path')[1], 'commands: path counts on')
     t.expect(cli('nonsense')[0] == 1 and cli('--help')[0] == 0, 'commands: help')
 
