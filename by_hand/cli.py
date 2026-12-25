@@ -11,7 +11,7 @@ For your coding agent, which builds the units:
   by-hand skill install [FOLDER]
                           tell your agents about it; FOLDER is where an agent keeps its skills
   by-hand path            print where the units, the next unit and the example are
-  by-hand test [N ...]    test unit N, or all of your units
+  by-hand test [N ...]    test unit N, finished or not, or all of your finished units
 
 Everything is plain text in ~/.local/share/by-hand: units/ has the lessons, work/ has your code,
 and work/progress.txt has one line per event.

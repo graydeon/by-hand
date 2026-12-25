@@ -72,7 +72,7 @@ A unit is a folder:
 | `course-test/other/<name>/` | At least one more correct solution, written differently. |
 | `course-test/mistakes.py` | Likely mistakes, and the words the learner should get for each. |
 | `course-test/do-N.sh` | Only if needed: shell commands to run before the check of step N, such as a commit. |
-| `unit.txt` | Write this last. The unit appears on the learner's page once it is there. Lines: `title:`, `tool:` (the project's name), `lang:`, `time:`, `about:`. |
+| `unit.txt` | Write this last, when everything else passes the test in section 5. The unit appears on the learner's page once it is there. Lines: `title:`, `tool:` (the project's name), `lang:`, `time:`, `about:`. |
 
 A step is `key: value` lines, a blank line, the text, then parts that start with `===`:
 
@@ -133,10 +133,10 @@ def step_3(t):
 
 ## 5. Test
 
-Run `by-hand test N` with the number of the unit, until everything passes. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. The words have to be in the first item that fails. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
+Run `by-hand test N` with the number of the unit, until everything passes. It works without `unit.txt`. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. The change is made in the finished solution, which has the code of the later steps in it too. The words have to be in the first item that fails. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
 
 Then read every step once more as the learner, from the first line. Is each word they need explained before they need it? Could they finish step 2 with only what steps 1 and 2 say?
 
 ## 6. Finish
 
-Tell the learner, in a few lines: the title, what they will write, the number of steps and hours, and that they open it by running `by-hand` in a terminal. Say what you could not test. Do not describe the solution.
+Write `unit.txt`, and run `by-hand test N` once more, which now checks that file too. Then tell the learner, in a few lines: the title, what they will write, the number of steps and hours, and that they open it by running `by-hand` in a terminal. Say what you could not test. Do not describe the solution.

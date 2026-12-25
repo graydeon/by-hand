@@ -94,6 +94,15 @@ def test_commands():
     code, out = cli('test', '3')
     t.expect(code == 0 and '3-slug done' in out, 'commands: test runs one unit', out)
     t.expect(cli('test', '3', '4')[0] == 1, 'commands: test names a unit that is missing')
+    about = byhand.UNITS / '3-slug/unit.txt'
+    text = about.read_text()
+    about.write_text(text.replace('tool: ', 'tool:'))
+    code, out = cli('test', '3')
+    t.expect(code == 1 and 'unit.txt' in out, 'commands: test finds a mistake in unit.txt', out)
+    about.unlink()
+    code, out = cli('test', '3')
+    t.expect(code == 0 and '3-slug done' in out and 'no unit.txt yet' in out, 'commands: test runs a unit that has no unit.txt yet', out)
+    t.expect(cli('test')[0] == 1, 'commands: test without a number leaves out unfinished units')
     t.expect(str(byhand.UNITS / '4-') in cli('path')[1], 'commands: path counts on')
     t.expect(cli('nonsense')[0] == 1 and cli('--help')[0] == 0, 'commands: help')
 

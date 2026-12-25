@@ -43,7 +43,7 @@ For your agent:
 ```bash
 by-hand skill        # print how to build a unit
 by-hand path         # where the units, the next unit and the example are
-by-hand test 3       # test unit 3, or all of your units without a number
+by-hand test 3       # test unit 3, or all of your finished units without a number
 ```
 
 `by-hand skill install` looks for Claude Code (`~/.claude`) and for agents that share `~/.agents` or have `~/.codex`. For another agent, name the folder where it keeps skills: `by-hand skill install FOLDER`. For one without skills, tell it to run `by-hand skill` and follow what it prints. What gets installed only points to that command, so the instructions always match the version you have.
@@ -57,7 +57,7 @@ Everything of yours is plain text in `~/.local/share/by-hand/`:
 | Where | What |
 |---|---|
 | `units/<unit>/` | Lessons, checks, and the piece of your project they are about. |
-| `work/<unit>/` | Your code, in a Git repository of its own. "Start over" moves old files to `before/`. |
+| `work/<unit>/` | Your code. `work/` is one Git repository for all units. "Start over" moves old files to `before/`. |
 | `work/<unit>/notes.txt` | What you wrote on the page. |
 | `work/progress.txt` | One line per event. Everything the page shows is worked out from it. |
 

@@ -138,6 +138,11 @@ def shape(unit):
             words = len(re.sub(r'```[\s\S]*?```', '', text).split())
             expect(words <= 280, f'{name}: short enough to read', f'{words} words')
             expect('\u2014' not in text, f'{name}: no em dashes')
+    about = unit / 'unit.txt'
+    if about.exists():  # one bad line here would stop the learner's whole page
+        lines = [l for l in about.read_text().splitlines() if l]
+        expect(all(': ' in l for l in lines) and {'title', 'tool', 'lang', 'time', 'about'} <= {l.split(': ')[0] for l in lines},
+               f'{unit.name}: unit.txt has only "key: value" lines, with title, tool, lang, time and about', about.read_text())
     for f in (unit / 'original').glob('*'):
         if f.is_file():
             expect(re.search(r'commit [0-9a-f]{7}|copied \d{4}-\d\d-\d\d|by-hand example', f.read_text()[:400]), f'{unit.name}: {f.name} says where it came from')
@@ -200,13 +205,18 @@ def report():
 
 
 def main(numbers):
-    own = [u for u in byhand.built(byhand.UNITS) if not numbers or u.name.split('-')[0] in numbers]
+    own = byhand.built(byhand.UNITS)
+    if numbers:  # a unit named by its number may still be without a unit.txt
+        own = sorted((p for p in byhand.UNITS.glob('[0-9]*-*') if p.is_dir() and p.name.split('-')[0] in numbers), key=lambda p: int(p.name.split('-')[0]))
     missing = set(numbers) - {u.name.split('-')[0] for u in own}
     if missing or not own:
         shutil.rmtree(TMP, ignore_errors=True)
-        print(f"No finished unit {' or '.join(sorted(missing))}".rstrip() + f' in {byhand.UNITS}. A unit counts once it has a unit.txt.', file=sys.stderr)
+        print(f"No unit {' or '.join(sorted(missing))} in {byhand.UNITS}." if missing else
+              f'No finished unit in {byhand.UNITS}. A unit counts once it has a unit.txt. To test one without it, give its number.', file=sys.stderr)
         return 1
     for u in own:
         test_unit(u)
         print(u.name, 'done', flush=True)
+        if not (u / 'unit.txt').exists():
+            print(f'{u.name} has no unit.txt yet, so the learner does not see it')
     return report()
