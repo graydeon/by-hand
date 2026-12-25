@@ -87,6 +87,16 @@ def checked(code, step, file='slug.py', unit=byhand.EXAMPLE / '1-slug'):
     return r, r['items'][-1], time.monotonic() - began
 
 
+def test_odd_code():
+    """Learner's code that used to be reported as a broken checker."""
+    right = (byhand.EXAMPLE / '1-slug/course-test/solution/slug.py').read_text()
+    r = checked(right + 'import atexit\natexit.register(print, "bye")\n', '2-words')[0]
+    t.expect(r['ok'], 'odd code: something printed at the very end', r)
+    unit = small_unit('raises', 'def step_1(t):\n    t.run(["slug.py", "a"], lambda o: o.split("-")[3] == "x", "x", tips=[(lambda o: "a" in o, "THE TIP")])\n')
+    r, last, _ = checked(right, '1-x', unit=unit)
+    t.expect(last.get('tip') == 'THE TIP', 'odd code: output that the check cannot take apart', r)
+
+
 def small_unit(name, checks):
     """A unit that is only a checks.py."""
     unit = DATA / name

@@ -298,7 +298,7 @@ class Checks:
             with contextlib.suppress(Exception):
                 tip = tip or self.common(kind(last.partition(': ')[2]))
             return self.item(False, label, got=out.strip() or None, want=want, error=self.trace(err), tip=tip)
-        good = ok(out) and (code is None or bool(rc) == bool(code))
+        good = self.true(ok, out) and (code is None or bool(rc) == bool(code))
         tip = None
         if not good:
             for test, text in tips:
@@ -447,7 +447,7 @@ class Checks:
                         tip = text
                         break
             return self.item(False, label.strip(), want=want, got=p.stdout.strip() or None, error=err, tip=tip)
-        good = ok(p.stdout) and (code is None or bool(p.returncode) == bool(code))
+        good = self.true(ok, p.stdout) and (code is None or bool(p.returncode) == bool(code))
         tip = None
         if not good:
             for test, text in tips:
