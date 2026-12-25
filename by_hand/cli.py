@@ -199,7 +199,11 @@ def plain(result):
 WORDS = {'python': 'and as assert break class continue def elif else except finally for from global if import in is '
                    'lambda not or pass raise return try while with yield None True False',
          'go': 'break case const continue default defer else for func if import interface map package range return '
-               'struct switch type var nil true false string int error bool byte'}
+               'struct switch type var nil true false string int error bool byte',
+         'js': 'async await break case catch class const continue default delete do else export extends finally for '
+               'function if import in instanceof let new of return switch this throw try typeof var while yield null '
+               'undefined true false'}
+WORDS['javascript'] = WORDS['js']
 
 
 def color(code, lang):

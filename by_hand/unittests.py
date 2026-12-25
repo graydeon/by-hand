@@ -194,7 +194,7 @@ def test_unit(unit):
 
 def report():
     shutil.rmtree(TMP, ignore_errors=True)
-    print(f'{files} test files run directly')
+    print(f'{files} Python and Go test files run on their own')
     print(f'{count - len(bad)} of {count} passed')
     return int(bool(bad))
 

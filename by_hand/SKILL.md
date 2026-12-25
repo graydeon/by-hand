@@ -67,7 +67,7 @@ A unit is a folder:
 | `1-plan.md`, `2-name.md`, ... | Steps, numbered from 1. |
 | `start/` | What the learner starts with. Empty functions or sample data. If there is nothing, put an empty `.keep` in it. |
 | `checks.py` | `def step_2(t):` checks step 2. One for each `kind: code`. |
-| `original/` | The project's code for this piece. Cut what is not needed, change nothing else. A comment at the top says where it is from: `From my-app/src/when.js at commit 1a2b3c4`, or `copied 2026-01-31` if the project has no commits. |
+| `original/` | The project's code for this piece. Cut whole parts that are not needed, and change nothing else. An extra inside a function stays, and a note can say what it is. If the project has a licence notice for this code, keep it. A comment at the top says where it is from: `From my-app/src/when.js at commit 1a2b3c4`, or `copied 2026-01-31` if the project has no commits. |
 | `course-test/solution/` | Files that pass every step. |
 | `course-test/other/<name>/` | At least one more correct solution, written differently. |
 | `course-test/mistakes.py` | Likely mistakes, and the words the learner should get for each. |
@@ -76,7 +76,7 @@ A unit is a folder:
 
 A step is `key: value` lines, a blank line, the text, then parts that start with `===`:
 
-- All steps: `title`, `kind`, `time`. Code steps: `file`, the file they write in. Compare steps: `lang` (such as `python`), `mine` (their file), `theirs` (a file in `original/`).
+- All steps: `title`, `kind`, `time`. Code steps: `file`, the file they write in. Compare steps: `lang` (`python`, `go` and `js` get colours, and others are shown plain), `mine` (their file), `theirs` (a file in `original/`).
 - `kind: code` has `=== question`, `=== hint`, `=== docs`, `=== answer`, in that order.
 - `kind: write` has `=== good`, a good answer, and `=== ask`, one question about the difference.
 - `kind: compare` has `=== note TEXT` parts. TEXT is copied from a line in `original/`, and the note appears at the first line that contains it.
@@ -86,29 +86,54 @@ The page understands paragraphs, `- ` and `1. ` lists, `## ` headings, `code`, *
 A test puts the answers into the learner's files one after another, so the fences in `=== answer` matter:
 
 - `python` and `go`: whole functions or whole blocks. They replace the ones with the same name.
-- Any other language: the whole file each time.
+- Any other language: the whole file each time, as it is after that step. What later steps add is still empty in it.
 - For another file than the step's, name it: ` ```python test_when.py `.
 - A fence in the answer that is not meant for a file is marked `sketch`: ` ```python sketch `.
 
 ## 4. Write the checks
 
-- Python: `t.load`, `t.call`, `t.raises`, `t.run`, `t.learner_tests`. Go: `t.go_build`, `t.go_calls`, `t.go_run`, `t.go_tests`. Read them in `checklib.py` before you use them.
+- Python: `t.load`, `t.call`, `t.raises`, `t.run`, `t.learner_tests`. Go: `t.go_build`, `t.go_calls`, `t.go_run`, `t.go_tests`. Read the ones you use in `checklib.py`, not only the list at the top.
 - Every other language: `t.command`. To check a function, add a small script with `files=` that calls it and prints the result, and compare what it printed. For tests the learner writes, run their test file against broken versions of the solution: it must pass on the right one and fail on each broken one. One item per case, so that the learner sees which one failed.
-- For example, one case of a function in JavaScript. `code=1` instead expects the command to fail, which is how a broken version is caught:
+- For example, in JavaScript. The script keeps the learner's own `console.log` lines out of the result, and `inspect` shows `NaN` and `undefined` as they are, where JSON would turn them into something else:
 
 ```python
-t.command(["node", "zz.js", "1.5 mb"], lambda out: out.strip() == "1572864", "1572864", label='parse("1.5 mb")',
-          files={"zz.js": 'console.log(JSON.stringify(require("./sizes.js").parse(process.argv[2])));'},
-          tips=[(lambda out: "undefined" in out, "It gave nothing back. Use return.")])
+RIGHT = (Path(__file__).parent / "course-test/solution/sizes.js").read_text()
+CALL = """const log = console.log;
+console.log = () => {};
+const got = require("./sizes.js").%s;
+log(require("node:util").inspect(got));
+"""
+
+
+def case(t, call, want, tips=()):
+    t.command(["node", "zz.js"], lambda out: out.strip() == want, want, label=call, files={"zz.js": CALL % call}, tips=tips)
+
+
+def step_2(t):
+    t.need("sizes.js")
+    case(t, 'parse("1.5 mb")', "1572864", [(lambda out: "undefined" in out, "It gave nothing back. Use return.")])
+
+
+def step_3(t):
+    t.need("test_sizes.js")
+    always = lambda out: True
+    # files= replaces the learner's file for every later command too, so their own version goes first
+    if not (t.command(["node", "test_sizes.js"], always, None, label="They pass on your sizes.js")
+            and t.command(["node", "test_sizes.js"], always, None, label="They pass on a version that is right", files={"sizes.js": RIGHT})):
+        return  # tests that always fail would seem to catch everything
+    t.command(["node", "test_sizes.js"], always, None, label="They catch a version that does not round down", code=1,
+              files={"sizes.js": RIGHT.replace("Math.floor", "")}, tips=[(always, "Which size is not a whole number of bytes?")])
 ```
 
+- In `t.command`, `code=1` means that the command has to fail, with any exit code. Tips see what it printed and its errors. It is stopped after a minute.
+- The learner sees the tip of the first item that fails, and only the names of later ones. So put simple cases first, and put each tip on the case where that mistake shows first.
 - Accept every solution that follows the rules in the lesson. Do not check style, names inside functions or the exact wording of messages, unless the lesson asked for it.
 - The tips are the best part. For every mistake a learner is likely to make, find the wrong result it gives, and say what to look at. Never put the solution in a tip.
 - No network, no installing, no real time.
 
 ## 5. Test
 
-Run `by-hand test N` with the number of the unit, until everything passes. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
+Run `by-hand test N` with the number of the unit, until everything passes. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. The words have to be in the first item that fails. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
 
 Then read every step once more as the learner, from the first line. Is each word they need explained before they need it? Could they finish step 2 with only what steps 1 and 2 say?
 

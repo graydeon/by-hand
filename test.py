@@ -66,6 +66,7 @@ def test_program():
         for st in u['steps']:
             got = ask(f"/api/step?unit={u['id']}&step={st}")
             t.expect(isinstance(got, dict) and got.get('body'), f"program: {u['id']}/{st} opens", got)
+    t.expect('<i class=k>const</i>' in byhand.color('const a = 1', 'javascript'), 'program: JavaScript has colours')
     server.shutdown()
 
 
