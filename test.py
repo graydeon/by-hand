@@ -62,6 +62,10 @@ def test_program():
     t.expect(ask('/api/skip', at(1), {}) == 403, 'program: refuses requests from other pages')
     t.expect(ask('/api/all', None, {'Host': 'evil.example'}) == 403, 'program: refuses other host names')
     t.expect(ask('/api/step?unit=../x&step=y') == 404, 'program: refuses unknown units')
+    byhand.open_editor, read, editor = lambda path: None, byhand.read_parts, byhand.open_editor
+    byhand.read_parts = lambda path: (lambda meta, parts: ({**meta, 'file': 'src/new.py'}, parts))(*read(path))
+    t.expect(isinstance(ask('/api/open', at(1)), dict) and (work / unit / 'src/new.py').exists(), 'program: opens a file in a folder that is not there yet')
+    byhand.open_editor, byhand.read_parts = editor, read
     byhand.write_note(unit, 'kept', 'an hour ago')
     lost = 0
     for n in range(60):
@@ -204,7 +208,21 @@ def test_commands():
     t.expect(not (DATA / 'home/.agents').exists(), 'commands: skill install leaves out agents that are not here')
     t.expect(cli('skill', 'install')[0] == 0, 'commands: skill install can run again')
     file.write_text('somebody else wrote this')
+    (DATA / 'home/.agents').mkdir()
     t.expect(cli('skill', 'install')[0] == 1 and file.read_text() == 'somebody else wrote this', 'commands: skill install leaves other skills alone')
+    t.expect((DATA / 'home/.agents/skills/by-hand/SKILL.md').exists(), 'commands: skill install goes on to the next agent')
+    t.expect(cli('skill', 'install', '--help')[0] == 1 and not Path('--help').exists(), 'commands: skill install --help installs nothing')
+    env['BY_HAND_PORT'] = ''
+    t.expect(cli('path')[0] == 0, 'commands: an empty BY_HAND_PORT')
+    server = byhand.ThreadingHTTPServer(('127.0.0.1', 0), byhand.Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    env['BY_HAND_PORT'] = str(server.server_port)
+    t.expect(cli('--no-browser')[0] == 0, 'commands: a second start finds the first')
+    env['BY_HAND_HOME'] = str(DATA / 'second')
+    code, out = cli('--no-browser')
+    t.expect(code == 1 and str(byhand.WORK) in out, 'commands: a second folder does not open the first', out)
+    env['BY_HAND_HOME'] = str(DATA)
+    server.shutdown()
     t.expect(cli('skill', 'install', str(DATA / 'other'))[0] == 0 and (DATA / 'other/by-hand/SKILL.md').exists(), 'commands: skill install into a folder')
     shutil.copytree(byhand.EXAMPLE / '1-slug', byhand.UNITS / '3-slug')
     code, out = cli('test', '3')

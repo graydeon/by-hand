@@ -27,7 +27,7 @@ EXAMPLE = HERE / 'example'
 DATA = Path(os.environ.get('BY_HAND_HOME') or
             Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'by-hand').expanduser().resolve()
 UNITS, WORK = DATA / 'units', DATA / 'work'
-PORT = int(os.environ.get('BY_HAND_PORT', 8497))
+PORT = int(os.environ.get('BY_HAND_PORT') or 8497)
 HELP = ['question', 'hint', 'docs', 'answer']
 
 
@@ -443,6 +443,7 @@ class Page(BaseHTTPRequestHandler):
         elif do == 'open':
             f = folder(unit) / meta.get('file', '')
             if meta.get('file') and not f.exists():
+                f.parent.mkdir(parents=True, exist_ok=True)
                 f.touch()
             open_editor(f)
         else:
@@ -460,11 +461,11 @@ def serve(browser):
     except OSError:
         try:
             with urllib.request.urlopen(url + 'api/hello', timeout=3) as r:
-                ours = 'by-hand' in json.load(r)
-        except (OSError, ValueError):
-            ours = False
-        if not ours:
-            sys.exit(f'by-hand: port {PORT} is taken by something else. Try: BY_HAND_PORT=8498 by-hand')
+                other = json.load(r).get('by-hand')
+        except (OSError, ValueError, AttributeError):
+            other = None
+        if other != str(WORK):
+            sys.exit(f"by-hand: port {PORT} is taken by {'by-hand for ' + other if other else 'something else'}. Try: BY_HAND_PORT={PORT + 1} by-hand")
         print(f'Already running: {url}')
         return browser and webbrowser.open(url)
     print(f'{url}\nCtrl-C to stop. Everything is saved as you go.')
@@ -498,14 +499,18 @@ def install_skill(folder):
         sys.exit('by-hand: found no agent here. Name the folder where yours keeps skills: by-hand skill install FOLDER')
     head = (HERE / 'SKILL.md').read_text().split('\n---\n')[0]
     text = head + '\n---\n\nRun `by-hand skill` and follow what it prints.\n'
+    left = []
     for place in places:
         skill = place / 'by-hand'
         file = skill / 'SKILL.md'
         if skill.is_symlink() or file.is_symlink() or file.exists() and 'Run `by-hand skill`' not in file.read_text():
-            sys.exit(f'by-hand: {skill} is there already and is not from this command, so it was left alone.')
+            left.append(f'by-hand: {skill} is there already and is not from this command, so it was left alone.')
+            continue
         skill.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
         print(f'Installed {file}')
+    if left:
+        sys.exit('\n'.join(left))
 
 
 def advisor():
@@ -555,7 +560,7 @@ def main():
         advisor()
     elif a == ['skill']:
         print((HERE / 'SKILL.md').read_text().split('\n---\n', 1)[1].strip())
-    elif a[:2] == ['skill', 'install'] and len(a) < 4:
+    elif a[:2] == ['skill', 'install'] and len(a) < 4 and not a[-1].startswith('-'):
         install_skill(a[2] if a[2:] else None)
     elif a == ['path']:
         paths()
