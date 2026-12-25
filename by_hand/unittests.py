@@ -60,7 +60,7 @@ def apply(answer, folder, default):
     """Put an answer from the page into the learner's files the way they would."""
     for info, code in re.findall(r'^```(.*)\n([\s\S]*?)^```', answer, re.M):
         lang, _, target = info.partition(' ')
-        if lang in ('', 'text', 'bash', 'sh') or target == 'sketch':
+        if target == 'sketch' or lang in ('', 'text', 'bash', 'sh') and not (target or default).endswith(('.sh', '.bash')):
             continue
         path = folder / (target or default)
         if lang not in ('python', 'go'):  # other languages show the whole file
@@ -71,8 +71,10 @@ def apply(answer, folder, default):
             continue
         old = path.read_text()
         if lang == 'go':
-            for m in re.finditer(r'^(func(?: \([^)]*\))? (\w+)|type (\w+)).*?^}\n', code, re.S | re.M):
-                pat = re.compile(rf'^{re.escape(m[1])}\b.*?^}}\n', re.S | re.M)
+            # to the end of the line, or if that opens a block, to the line at the left edge that closes it
+            end = r'(?!\w)(?:[^\n]*[^{(\n]|.*?^[})](?:[^\n]*[^{(\n])?)\n'
+            for m in re.finditer(r'^(func(?: \([^)]*\))? \w+|(?:type|var|const) (?:\w+|\())' + end, code, re.S | re.M):
+                pat = re.compile('^' + re.escape(m[1]) + end, re.S | re.M)
                 old = pat.sub(lambda _: m[0], old) if pat.search(old) else old + '\n' + m[0]
             # the import list: whatever the code uses
             top = old[:old.find('\nfunc ')]
@@ -87,7 +89,8 @@ def apply(answer, folder, default):
         for node in ast.parse(code).body:
             text = '\n'.join(code.split('\n')[(node.decorator_list[0].lineno if getattr(node, 'decorator_list', 0) else node.lineno) - 1:node.end_lineno])
             tree, lines = ast.parse(old).body, old.split('\n')
-            main = next((n for n in tree if isinstance(n, ast.If)), None)
+            ifs = [n for n in tree if isinstance(n, ast.If)]
+            main = next((n for n in ifs if '__name__' in ast.unparse(n.test)), ifs[0] if ifs else None)
             twin = main if isinstance(node, ast.If) else next(
                 (n for n in tree if type(n) is type(node) and getattr(n, 'name', 0) == getattr(node, 'name', 1)), None)
             if twin:

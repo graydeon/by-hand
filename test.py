@@ -178,6 +178,19 @@ def test_author():
             t.test_unit(unit)
         t.bad, t.count, found = bad, count, t.bad
         return found
+    def applied(answer, file, start):
+        (DATA / file).write_text(start)
+        t.apply(answer, DATA, file)
+        return (DATA / file).read_text()
+    for lang in ('sh', 'bash', 'shell'):
+        t.expect(applied(f'```{lang}\necho hi\n```\n', 'a.sh', 'true\n') == 'echo hi\n', f'author: an answer in {lang}')
+    go = 'package main\n\nimport "fmt"\n\nfunc double(n int) int { return 0 }\n\nfunc main() {\n\tfmt.Println(double(2))\n}\n'
+    got = applied('```go\nvar two = 2\n\nconst (\n\tthree = 3\n)\n\ntype pair struct {\n\ta, b int\n}\n\nfunc double(n int) int { return two * n }\n\nfunc long(\n\tn int,\n) int {\n\treturn n\n}\n```\n', 'a.go', go)
+    want = go.replace('return 0', 'return two * n').replace('import "fmt"', 'import (\n\t"fmt"\n)') + '\nvar two = 2\n\nconst (\n\tthree = 3\n)\n\ntype pair struct {\n\ta, b int\n}\n\nfunc long(\n\tn int,\n) int {\n\treturn n\n}\n'
+    t.expect(got == want, 'author: everything in a Go answer arrives', got)
+    top = 'import sys\n\nif sys.version_info < (3, 8):\n    sys.exit("too old")\n'
+    got = applied('```python\nif __name__ == "__main__":\n    print(1)\n```\n', 'a.py', top + '\nif __name__ == "__main__":\n    pass\n')
+    t.expect(got.startswith(top) and 'print(1)' in got and 'pass' not in got, 'author: an if above the main one stays', got)
     found = tested('1-words', more=[('course-test/mistakes.py', 'MISTAKES = [(2, "week-end", "slug.py", "clean.split()", "clean")]')])
     t.expect(len(found) == 1 and '(message)' in found[0], 'author: words that are only in the name of a later item', found)
     found = tested('2-commit', ('checks.py', 'def step_4(t):\n', 'def step_4(t):\n    t.committed("slug.py")\n'),
