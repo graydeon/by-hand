@@ -524,6 +524,7 @@ class Checks:
 
     def learner_tests(self, test_file, module, right, wrong):
         """right: source text. wrong: [(what is wrong with it, source text)]. The source replaces `module`."""
+        assert not isinstance(wrong, dict), 'learner_tests: wrong is a list of (what is wrong, source) pairs, not a dictionary'
         path = self.need(test_file)
         try:
             compile(path.read_text(), str(path), 'exec')

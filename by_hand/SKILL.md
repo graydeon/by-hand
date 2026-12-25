@@ -110,7 +110,8 @@ def step_2(t):
 
 def step_3(t):
     # pairs in a list: what is wrong with the version, and its whole source
-    t.learner_tests("test_sizes.py", "sizes.py", RIGHT, [("does not round down", RIGHT.replace("int(", "("))])
+    # replace a text long enough to hit only the line you mean: "int(" alone would also break "print("
+    t.learner_tests("test_sizes.py", "sizes.py", RIGHT, [("does not round down", RIGHT.replace("return int(", "return ("))])
 ```
 
 - The learner's test file is run as `python3 test_sizes.py`, without pytest, so use plain `assert` lines. A `def test_...` that nothing calls tests nothing.

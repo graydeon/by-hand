@@ -37,13 +37,13 @@ When you are stuck there are four steps of help: a question, a hint, a link to t
 ## What it does not do
 
 - It does not promise that you keep your skills. That has not been measured. It is practice.
-- Your agent writes the lessons and the checks, so they can be wrong or too easy. `by-hand test` makes the agent prove that right solutions pass and that likely mistakes get a useful message. It cannot tell whether a lesson is good.
+- Your agent writes the lessons and the checks, so they can be wrong or too easy. The agent is told to run `by-hand test`, which tries the solutions and likely mistakes it wrote. It cannot tell whether a lesson is good.
 - The checks run your code and the agent's code as you, with no sandbox.
 
 ## Similar tools
 
 - **The Learning style in Claude Code**: [built in](https://code.claude.com/docs/en/output-styles.md), nothing to install. Claude leaves a few lines of the current task for you to write. Try this first.
-- **[DefyAtrophy](https://github.com/ramiejleh/DefyAtrophy)**: the closest one, for Claude Code. You write the logic of a new task before it lands, and your project's own checks grade it, so the practice is part of the work. It can also walk you through existing code, to read.
+- **[DefyAtrophy](https://github.com/ramiejleh/DefyAtrophy)**: the closest one, for Claude Code. In its Learn mode, you write the logic of a new task before it lands, and your project's own checks grade it, so the practice is part of the work. It can also walk you through existing code, to read and explain back.
 - **[learning-opportunities](https://github.com/DrCatHicks/learning-opportunities)**: exercises of 10 to 15 minutes inside the session, built on learning research.
 - **[codebase-to-course](https://github.com/zarazhangrui/codebase-to-course)**: a course about a codebase, to read, also for people who do not program.
 - **[Exercism](https://exercism.org)**: a large set of tested exercises that are not about your code.
