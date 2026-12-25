@@ -176,7 +176,7 @@ async function units(push = true) {
   if (push) history.pushState(0, '', '#units'); document.title = 'By hand'
   main.className = ''; $('#ruler').innerHTML = ''
   const [hu] = all.here.split('/')
-  main.innerHTML = `<h1>Build it by hand</h1><p class=meta>Your code is in ${esc(all.work)}</p>${all.example ? '<p>These two units are an example. To build one from your own project, run this in a terminal:</p><pre>./by-hand new ~/path/to/your-project</pre>' : ''}` + all.units.map(u => {
+  main.innerHTML = `<h1>Build it by hand</h1><p class=meta>Your code is in ${esc(all.work)}</p>${all.example ? '<p>These two units are an example. To get one from your own project, run <code>by-hand skill install</code> once, then tell your coding agent in that project:</p><pre>Build me a by-hand unit from this project.</pre>' : ''}` + all.units.map(u => {
     const done = u.steps.filter(s => s.done).length, started = u.steps.some(s => s.done || s.skipped || s.how)
     return `<section class=unit><h2>${esc(u.title)}</h2><p class=meta style="margin:4px 0 8px">${esc(u.lang)} · ${esc(u.time)} · from ${esc(u.tool)}</p><p style="margin:0">${esc(u.about)}</p>
     <div class=bar><button class="${u.id == hu ? 'main' : 'line'}" data-unit="${u.id}">${done == u.steps.length ? 'Look again' : started || u.id == hu ? `Continue, ${done} of ${u.steps.length}` : 'Start'}</button>${started ? `<button class=quiet data-again="${u.id}">Start over, keep my files</button>` : ''}</div>

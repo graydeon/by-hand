@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Tests by-hand itself: the example units, the page's requests, and the commands. Needs Go."""
+import json, os, shutil, subprocess, sys, tempfile, threading, urllib.error, urllib.request
+from pathlib import Path
+
+DATA = Path(tempfile.mkdtemp(prefix='by-hand-data-'))
+os.environ['BY_HAND_HOME'] = str(DATA)
+sys.dont_write_bytecode = True
+from by_hand import cli as byhand, unittests as t
+
+
+def test_program():
+    server = byhand.ThreadingHTTPServer(('127.0.0.1', 0), byhand.Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{server.server_port}'
+
+    def ask(path, body=None, headers={'X-By-Hand': '1'}):
+        r = urllib.request.Request(url + path, None if body is None else json.dumps(body).encode(), headers)
+        try:
+            with urllib.request.urlopen(r) as f:
+                return json.load(f)
+        except urllib.error.HTTPError as e:
+            return e.code
+    work, us = byhand.WORK, None
+    byhand.lessons = lambda: byhand.EXAMPLE
+    us = byhand.units()
+    unit, steps = us[0]['id'], us[0]['steps']
+    at = lambda i: {'unit': unit, 'step': steps[i]}
+    t.expect(ask('/api/all')['here'] == f'{unit}/{steps[0]}', 'program: starts at the first step')
+    t.expect('good' not in ask(f'/api/step?unit={unit}&step={steps[0]}'), 'program: the good list is hidden until one is written')
+    t.expect(ask('/api/write', {**at(0), 'text': 'read it\n[not a heading]\nprint it'}).get('good') is None, 'program: a draft does not show the good list')
+    got = ask('/api/write', {**at(0), 'text': 'read it\n[1-plan]\nprint it', 'final': True})
+    t.expect(got.get('good') and 'print it' in got['text'], 'program: a finished list shows the good one', got)
+    ask('/api/write', {**at(0), 'text': 'the clock', 'after': True})
+    got = ask(f'/api/step?unit={unit}&step={steps[0]}')
+    t.expect(got['answer'] == 'the clock' and 'print it' in got['text'], 'program: both boxes come back', got)
+    ask(f'/api/step?unit={unit}&step={steps[1]}')
+    t.expect(ask('/api/all')['here'] == f'{unit}/{steps[1]}', 'program: opens where the learner left off')
+    for i, name in enumerate(byhand.HELP):
+        got = ask('/api/help', at(1))
+        t.expect([h for h, _ in got['help']] == byhand.HELP[:i + 1], f'program: help shows {name} at press {i + 1}')
+    code = work / unit / 'slug.py'
+    t.expect(ask('/api/check', at(1))['ok'] is False, 'program: starting file fails')
+    shutil.copy(byhand.EXAMPLE / unit / 'course-test/solution/slug.py', code)
+    t.expect(ask('/api/check', at(1))['ok'], 'program: solution passes')
+    ask('/api/check', at(2))
+    s = {x['id']: x for x in ask('/api/all')['units'][0]['steps']}
+    t.expect(s[steps[1]]['how'] == 'with the answer' and s[steps[2]]['how'] == 'alone', 'program: records who did it', s)
+    ask('/api/skip', at(3))
+    t.expect(ask('/api/all')['units'][0]['steps'][3]['skipped'], 'program: skip is remembered')
+    before = code.read_text()
+    kept = Path(ask('/api/restart', at(0))['kept'].replace('~', str(Path.home())))
+    t.expect((kept / 'slug.py').read_text() == before and 'pass' in code.read_text(), 'program: restart keeps what was written')
+    s = ask('/api/all')['units'][0]['steps']
+    t.expect(not s[1]['done'] and s[1]['how'] == 'with the answer', 'program: restart clears the ticks and keeps the record')
+    byhand.folder(unit)
+    t.expect('pass' in code.read_text(), 'program: opening a unit again never overwrites')
+    ask('/api/reveal', {'unit': unit, 'step': next(x for x in steps if 'compare' in x)})
+    shutil.copy(byhand.EXAMPLE / unit / 'course-test/solution/slug.py', code)
+    ask('/api/check', at(3))
+    t.expect(ask('/api/all')['units'][0]['steps'][3]['how'] == 'with the answer', "program: seeing the agents' code first is recorded")
+    t.expect(ask('/api/skip', at(1), {}) == 403, 'program: refuses requests from other pages')
+    t.expect(ask('/api/all', None, {'Host': 'evil.example'}) == 403, 'program: refuses other host names')
+    t.expect(ask('/api/step?unit=../x&step=y') == 404, 'program: refuses unknown units')
+    for u in us:
+        for st in u['steps']:
+            got = ask(f"/api/step?unit={u['id']}&step={st}")
+            t.expect(isinstance(got, dict) and got.get('body'), f"program: {u['id']}/{st} opens", got)
+    server.shutdown()
+
+
+def test_commands():
+    env = {**os.environ, 'HOME': str(DATA / 'home'), 'PYTHONPATH': str(byhand.HERE.parent)}
+    skills = DATA / 'home/.claude/skills'
+
+    def cli(*args):
+        p = subprocess.run([sys.executable, '-m', 'by_hand', *args], env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout + p.stderr
+    skills.parent.mkdir(parents=True)
+    t.expect(str(byhand.UNITS / '1-') in cli('path')[1], 'commands: path names the first unit')
+    t.expect(cli('test')[0] == 1 and cli('test', '1')[0] == 1, 'commands: test fails when there is no unit')
+    t.expect(cli('skill')[1].startswith('# How to build a unit'), 'commands: skill prints the instructions')
+    t.expect(cli('skill', 'install')[0] == 0, 'commands: skill install')
+    file = skills / 'by-hand/SKILL.md'
+    text = file.read_text()
+    t.expect(text.startswith('---\nname: by-hand\n') and text.endswith('Run `by-hand skill` and follow what it prints.\n'), 'commands: the installed skill', text)
+    t.expect(not (DATA / 'home/.agents').exists(), 'commands: skill install leaves out agents that are not here')
+    t.expect(cli('skill', 'install')[0] == 0, 'commands: skill install can run again')
+    file.write_text('somebody else wrote this')
+    t.expect(cli('skill', 'install')[0] == 1 and file.read_text() == 'somebody else wrote this', 'commands: skill install leaves other skills alone')
+    t.expect(cli('skill', 'install', str(DATA / 'other'))[0] == 0 and (DATA / 'other/by-hand/SKILL.md').exists(), 'commands: skill install into a folder')
+    shutil.copytree(byhand.EXAMPLE / '1-slug', byhand.UNITS / '3-slug')
+    code, out = cli('test', '3')
+    t.expect(code == 0 and '3-slug done' in out, 'commands: test runs one unit', out)
+    t.expect(cli('test', '3', '4')[0] == 1, 'commands: test names a unit that is missing')
+    t.expect(str(byhand.UNITS / '4-') in cli('path')[1], 'commands: path counts on')
+    t.expect(cli('nonsense')[0] == 1 and cli('--help')[0] == 0, 'commands: help')
+
+
+if __name__ == '__main__':
+    for u in byhand.built(byhand.EXAMPLE):
+        t.test_unit(u)
+        print(u.name, 'done', flush=True)
+    test_commands()
+    test_program()
+    failed = t.report()
+    shutil.rmtree(DATA, ignore_errors=True)
+    sys.exit(failed)

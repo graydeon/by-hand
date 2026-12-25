@@ -25,6 +25,11 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: false
-      # Runs the checks and every test_*.py and *_test.go of the example,
-      # gofmt and go vet on the Go solution, and the program itself.
-      - run: ./test_course.py
+      # Tests the installed package, not the checkout: the example units,
+      # gofmt and go vet on the Go solution, the page and the commands.
+      - run: |
+          pip install .
+          cp test.py "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          by-hand path
+          python test.py

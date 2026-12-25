@@ -1,26 +1,32 @@
-#!/usr/bin/env python3
-"""by-hand: rebuild small pieces of agent-written tools yourself.
+"""by-hand: rebuild small pieces of agent-written code yourself.
 
-by-hand new FOLDER [what to focus on]
-                   your coding agent builds a unit from the project in FOLDER
-by-hand            open the page where you left off (Ctrl-C here stops it)
-by-hand check      run the checks for the step you are on, in this terminal
-by-hand advisor    open Claude Code in the lesson's folder; it asks and hints, never writes
-by-hand record     what you finished alone, with a hint, or with the answer
+For you:
+  by-hand                 open the page where you left off (Ctrl-C here stops it)
+  by-hand check           run the checks for the step you are on, in this terminal
+  by-hand advisor         open Claude Code in the lesson's folder; it asks and hints, never writes
+  by-hand record          what you finished alone, with a hint, or with the answer
 
-Your code: work/<unit>/. Your progress: work/progress.txt, one line per event.
-Lessons: units/<unit>/*.md, or example/ until you have a unit of your own. All plain text.
-Settings: BY_HAND_AGENT ("claude"), BY_HAND_EDITOR (such as "code"), BY_HAND_PORT (8497),
-BY_HAND_WORK (folder for your code), BY_HAND_UNITS (folder for your units).
+For your coding agent, which builds the units:
+  by-hand skill           print how to build a unit from a project
+  by-hand skill install [FOLDER]
+                          tell your agents about it; FOLDER is where an agent keeps its skills
+  by-hand path            print where the units, the next unit and the example are
+  by-hand test [N ...]    test unit N, or all of your units
+
+Everything is plain text in ~/.local/share/by-hand: units/ has the lessons, work/ has your code,
+and work/progress.txt has one line per event.
+Settings: BY_HAND_HOME (another folder for all of that), BY_HAND_EDITOR (such as "code"), BY_HAND_PORT (8497).
 """
 import datetime as dt
 import html, json, os, re, shlex, shutil, subprocess, sys, threading, urllib.parse, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HOME = Path(__file__).resolve().parent
-UNITS = Path(os.environ.get('BY_HAND_UNITS', HOME / 'units')).resolve()
-WORK = Path(os.environ.get('BY_HAND_WORK', HOME / 'work')).resolve()
+HERE = Path(__file__).resolve().parent
+EXAMPLE = HERE / 'example'
+DATA = Path(os.environ.get('BY_HAND_HOME') or
+            Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'by-hand').expanduser().resolve()
+UNITS, WORK = DATA / 'units', DATA / 'work'
 PORT = int(os.environ.get('BY_HAND_PORT', 8497))
 HELP = ['question', 'hint', 'docs', 'answer']
 
@@ -46,7 +52,7 @@ def built(where):
 
 
 def lessons():
-    return UNITS if built(UNITS) else HOME / 'example'
+    return UNITS if built(UNITS) else EXAMPLE
 
 
 def units():
@@ -121,7 +127,7 @@ def folder(unit):
         (WORK / '.git/info/exclude').write_text('before/\nlast-check.txt\nprogress.txt\nnotes.txt\n__pycache__/\n')
     mine = WORK / unit
     if not mine.exists():
-        shutil.copytree(lessons() / unit / 'start', mine, ignore=shutil.ignore_patterns('.keep'))
+        shutil.copytree(lessons() / unit / 'start', mine, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
     return mine
 
 
@@ -133,7 +139,7 @@ def restart(unit):
     for p in list(mine.iterdir()):
         if p.name != 'before':
             shutil.move(p, keep / p.name)
-    shutil.copytree(lessons() / unit / 'start', mine, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.keep'))
+    shutil.copytree(lessons() / unit / 'start', mine, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
     note(unit, 'restarted')
     return keep
 
@@ -162,7 +168,7 @@ def check(unit, step):
     """Run the unit's checks on a copy of the learner's folder, in another process, and return the result."""
     folder(unit)
     try:
-        p = subprocess.run([sys.executable, HOME / 'checklib.py', lessons() / unit, step, WORK / unit],
+        p = subprocess.run([sys.executable, '-B', HERE / 'checklib.py', lessons() / unit, step, WORK / unit],
                            capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
         result = json.loads(p.stdout.splitlines()[-1])
     except (subprocess.TimeoutExpired, ValueError, IndexError) as e:
@@ -348,7 +354,7 @@ class Page(BaseHTTPRequestHandler):
         q = dict(urllib.parse.parse_qsl(url.query))
         try:
             if url.path == '/':
-                self.reply((HOME / 'page.html').read_bytes(), 'text/html')
+                self.reply((HERE / 'page.html').read_bytes(), 'text/html')
             elif url.path == '/api/hello':
                 self.reply({'by-hand': str(WORK)})
             elif url.path == '/api/all':
@@ -432,20 +438,35 @@ def serve(browser):
         print()
 
 
-def new(project, focus):
-    project = Path(project).expanduser().resolve()
-    if not project.is_dir():
-        sys.exit(f'by-hand: there is no folder {project}')
-    agent = shlex.split(os.environ.get('BY_HAND_AGENT', 'claude'))
-    if not shutil.which(agent[0]):
-        sys.exit(f'by-hand: {agent[0]} is not installed here. BY_HAND_AGENT names the command that starts your agent.')
-    UNITS.mkdir(parents=True, exist_ok=True)
-    number = max([int(p.name.split('-')[0]) for p in UNITS.glob('[0-9]*-*')], default=0) + 1
-    prompt = (f'Read {HOME}/skills/by-hand/SKILL.md and follow it.\nThe project: {project}\nThe new unit: {UNITS}/{number}-<short-name>\n'
-              f'What the learner asked for: {focus or "nothing in particular, so suggest"}')
-    os.chdir(HOME)
-    more = ['--add-dir', str(project)] if Path(agent[0]).name == 'claude' else []
-    os.execvp(agent[0], [*agent, prompt, *more])
+def next_unit():
+    return max([int(p.name.split('-')[0]) for p in UNITS.glob('[0-9]*-*')], default=0) + 1
+
+
+def paths():
+    print(f'units     {UNITS}\nnew unit  {UNITS}/{next_unit()}-<short-name>\n'
+          f'example   {EXAMPLE}\nchecklib  {HERE}/checklib.py')
+
+
+def install_skill(folder):
+    """Give agents a short skill that sends them to `by-hand skill`, so it never falls behind the program."""
+    if folder:
+        places = [Path(folder).expanduser()]
+    else:
+        home = Path.home()
+        places = [home / to for to, there in (('.claude/skills', ['.claude']), ('.agents/skills', ['.agents', '.codex']))
+                  if any((home / t).is_dir() for t in there)]
+    if not places:
+        sys.exit('by-hand: found no agent here. Name the folder where yours keeps skills: by-hand skill install FOLDER')
+    head = (HERE / 'SKILL.md').read_text().split('\n---\n')[0]
+    text = head + '\n---\n\nRun `by-hand skill` and follow what it prints.\n'
+    for place in places:
+        skill = place / 'by-hand'
+        file = skill / 'SKILL.md'
+        if skill.is_symlink() or file.is_symlink() or file.exists() and 'Run `by-hand skill`' not in file.read_text():
+            sys.exit(f'by-hand: {skill} is there already and is not from this command, so it was left alone.')
+        skill.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        print(f'Installed {file}')
 
 
 def advisor():
@@ -457,7 +478,7 @@ def advisor():
     os.chdir(folder(unit))
     # Read-only tools, and no MCP servers, which could bring tools that write: it cannot write the solution into a file even if it wants to.
     os.execvp('claude', ['claude', '--tools', 'Read,Grep,Glob', '--strict-mcp-config',
-                         '--append-system-prompt', (HOME / 'advisor.md').read_text() + '\n\n' + lesson])
+                         '--append-system-prompt', (HERE / 'advisor.md').read_text() + '\n\n' + lesson])
 
 
 def record():
@@ -476,7 +497,8 @@ def record():
           ('alone', 'with a hint', 'with the advisor', 'with the answer')))
 
 
-def main(a):
+def main():
+    a = sys.argv[1:]
     if a in ([], ['--no-browser']):
         serve(browser=not a)
     elif a == ['check']:
@@ -492,13 +514,22 @@ def main(a):
         if not shutil.which('claude'):
             sys.exit('by-hand: Claude Code is not installed here. The course works without it.')
         advisor()
-    elif len(a) > 1 and a[0] == 'new':
-        new(a[1], ' '.join(a[2:]))
+    elif a == ['skill']:
+        print((HERE / 'SKILL.md').read_text().split('\n---\n', 1)[1].strip())
+    elif a[:2] == ['skill', 'install'] and len(a) < 4:
+        install_skill(a[2] if a[2:] else None)
+    elif a == ['path']:
+        paths()
+    elif a[:1] == ['test'] and all(n.isdigit() for n in a[1:]):
+        from by_hand import unittests
+        sys.exit(unittests.main(a[1:]))
     elif a == ['record']:
         record()
+    elif a in (['help'], ['-h'], ['--help']):
+        print(__doc__.strip())
     else:
         sys.exit(__doc__.strip())
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    main()

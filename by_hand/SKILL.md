@@ -1,6 +1,6 @@
 ---
 name: by-hand
-description: Build a hands-on course unit from a project, so that its owner can rewrite a small piece of agent-written code by hand, with lessons, automated checks and a comparison at the end. Use when somebody wants to learn, understand or practise the code their agents wrote, asks for a by-hand unit or course, or runs `by-hand new`.
+description: Build a hands-on course unit from a project, so that its owner can rewrite a small piece of agent-written code by hand, with lessons, automated checks and a comparison at the end. Use when somebody wants to learn, understand or practise the code their agents wrote, or asks for a by-hand unit or course.
 ---
 
 # How to build a unit
@@ -9,14 +9,20 @@ You are building a unit of "Build It By Hand". The learner uses coding agents, a
 
 ## Where things are
 
-- **by-hand**: the folder two levels above this file. This file may be reached through a link, so resolve it first, for example with `readlink -f`. Paths such as `example/1-slug` below are in that folder, and commands such as `./test_course.py` run there.
-- **The project**: the folder you were given. If you were given none, the one you were started in. If that is by-hand itself, ask which project.
-- **The new unit**: the folder you were given. If you were given none, `units/N-short-name` in by-hand, where N is one more than the highest number there, or 1. If `BY_HAND_UNITS` is set, it replaces `units`.
+Run `by-hand path`. It prints:
+
+- **units**: the folder with the learner's units. It is outside the project, so your client may ask before you write there.
+- **new unit**: the folder to make for this one, with a short name of your choice at the end.
+- **example**: a folder with two finished units. Paths such as `1-slug` below are in it.
+- **checklib**: the file with everything a check can use.
+
+**The project** is the one you were given, or the one you were started in. If that is neither, ask which.
 
 ## Rules
 
 - Only read the project. Do not change anything in it, and do not run it if that could touch real data, accounts or the network.
-- Write only inside the new unit's folder. Other tools of this course (`by-hand`, `checklib.py`, `example/`) stay as they are.
+- Write only inside the new unit's folder. The program, `checklib.py` and the example stay as they are.
+- You build the course, and the learner takes it. Do not write in their `work` folder, and do not run `by-hand check`, which counts as their try. `by-hand record` shows how far they are.
 - Never copy secrets, names, addresses, messages or other real data into the unit. Make up sample data.
 - Do not show the learner the code you picked or the solution, in this conversation or in a summary at the end. They are about to write it themselves. Say what it does, not how.
 
@@ -35,7 +41,7 @@ If the learner did not name a piece, offer three, one line each: what it does, t
 
 ## 2. Plan the steps
 
-Read `example/1-slug` completely, every file, and the top of `checklib.py`. `example/2-slug-go` shows Go. Then plan 4 to 8 steps of 10 to 60 minutes:
+Read `1-slug` in the example folder completely, every file, and the top of `checklib.py`. `2-slug-go` shows Go. Then plan 4 to 8 steps of 10 to 60 minutes:
 
 1. `kind: write`: from the request to a list of steps, in plain words. Start from what the user of the project sees.
 2. Several `kind: code`: one function or one idea each. Every step ends with something that runs.
@@ -102,10 +108,10 @@ t.command(["node", "zz.js", "1.5 mb"], lambda out: out.strip() == "1572864", "15
 
 ## 5. Test
 
-Run `./test_course.py N` with the number of the unit, until everything passes. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
+Run `by-hand test N` with the number of the unit, until everything passes. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
 
 Then read every step once more as the learner, from the first line. Is each word they need explained before they need it? Could they finish step 2 with only what steps 1 and 2 say?
 
 ## 6. Finish
 
-Tell the learner, in a few lines: the title, what they will write, the number of steps and hours, and that `./by-hand` opens it. Say what you could not test. Do not describe the solution.
+Tell the learner, in a few lines: the title, what they will write, the number of steps and hours, and that they open it by running `by-hand` in a terminal. Say what you could not test. Do not describe the solution.

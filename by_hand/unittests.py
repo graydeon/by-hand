@@ -1,28 +1,18 @@
-#!/usr/bin/env python3
-"""Tests the units and the program.
+"""Tests a unit. This is `by-hand test`.
 
-./test_course.py       the example, all of your own units, and the program
-./test_course.py 3     only your own unit 3
-
-For every unit: checks fail on the starting files, pass on our solution, pass on the answers the page shows
-(applied one at a time), pass on solutions written another way, and give a useful message for likely mistakes.
+Checks fail on the starting files, pass on our solution, pass on the answers the page shows (applied one at a
+time), pass on solutions written another way, and give a useful message for likely mistakes.
 Every test_*.py and *_test.go that comes with a unit is also run directly, and the Go solutions go through gofmt and go vet.
-Then the program itself: the page's requests, saving, restarting, progress.
 """
-import ast, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.error, urllib.request
+import ast, json, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
-from importlib.machinery import SourceFileLoader
-from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
-HOME = Path(__file__).resolve().parent
+from by_hand import cli as byhand
+
+HERE = Path(__file__).resolve().parent
 TMP = Path(tempfile.mkdtemp(prefix='by-hand-test-'))
-os.environ['BY_HAND_WORK'] = str(TMP / 'work')
-os.environ.update(GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
-sys.dont_write_bytecode = True
-loader = SourceFileLoader('byhand', str(HOME / 'by-hand'))
-byhand = module_from_spec(spec_from_loader('byhand', loader))
-loader.exec_module(byhand)
+os.environ.update(PYTHONDONTWRITEBYTECODE='1', GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t', GIT_COMMITTER_EMAIL='t@t')
 bad, count, files = [], 0, 0
 
 
@@ -35,7 +25,7 @@ def expect(ok, what, more=''):
 
 
 def run(unit, step, folder):
-    p = subprocess.run([sys.executable, HOME / 'checklib.py', unit, step, folder], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    p = subprocess.run([sys.executable, HERE / 'checklib.py', unit, step, folder], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     try:
         return json.loads(p.stdout.splitlines()[-1])
     except (ValueError, IndexError):
@@ -48,7 +38,7 @@ def lay(name, *sources):
     d.mkdir(parents=True)
     subprocess.run(['git', 'init', '-q', '-b', 'main', TMP / name], check=True)
     for s in sources:
-        shutil.copytree(s, d, dirs_exist_ok=True)
+        shutil.copytree(s, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
     return d
 
 
@@ -202,77 +192,21 @@ def test_unit(unit):
                 expect(words in byhand.plain(r), what + ' (message)', byhand.plain(r))
 
 
-def test_program():
-    server = byhand.ThreadingHTTPServer(('127.0.0.1', 0), byhand.Page)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f'http://127.0.0.1:{server.server_port}'
-
-    def ask(path, body=None, headers={'X-By-Hand': '1'}):
-        r = urllib.request.Request(url + path, None if body is None else json.dumps(body).encode(), headers)
-        try:
-            with urllib.request.urlopen(r) as f:
-                return json.load(f)
-        except urllib.error.HTTPError as e:
-            return e.code
-    work, us = byhand.WORK, None
-    byhand.lessons = lambda: HOME / 'example'
-    us = byhand.units()
-    unit, steps = us[0]['id'], us[0]['steps']
-    at = lambda i: {'unit': unit, 'step': steps[i]}
-    expect(ask('/api/all')['here'] == f'{unit}/{steps[0]}', 'program: starts at the first step')
-    expect('good' not in ask(f'/api/step?unit={unit}&step={steps[0]}'), 'program: the good list is hidden until one is written')
-    expect(ask('/api/write', {**at(0), 'text': 'read it\n[not a heading]\nprint it'}).get('good') is None, 'program: a draft does not show the good list')
-    got = ask('/api/write', {**at(0), 'text': 'read it\n[1-plan]\nprint it', 'final': True})
-    expect(got.get('good') and 'print it' in got['text'], 'program: a finished list shows the good one', got)
-    ask('/api/write', {**at(0), 'text': 'the clock', 'after': True})
-    got = ask(f'/api/step?unit={unit}&step={steps[0]}')
-    expect(got['answer'] == 'the clock' and 'print it' in got['text'], 'program: both boxes come back', got)
-    ask(f'/api/step?unit={unit}&step={steps[1]}')
-    expect(ask('/api/all')['here'] == f'{unit}/{steps[1]}', 'program: opens where the learner left off')
-    for i, name in enumerate(byhand.HELP):
-        got = ask('/api/help', at(1))
-        expect([h for h, _ in got['help']] == byhand.HELP[:i + 1], f'program: help shows {name} at press {i + 1}')
-    code = work / unit / 'slug.py'
-    expect(ask('/api/check', at(1))['ok'] is False, 'program: starting file fails')
-    shutil.copy(HOME / 'example' / unit / 'course-test/solution/slug.py', code)
-    expect(ask('/api/check', at(1))['ok'], 'program: solution passes')
-    ask('/api/check', at(2))
-    s = {x['id']: x for x in ask('/api/all')['units'][0]['steps']}
-    expect(s[steps[1]]['how'] == 'with the answer' and s[steps[2]]['how'] == 'alone', 'program: records who did it', s)
-    ask('/api/skip', at(3))
-    expect(ask('/api/all')['units'][0]['steps'][3]['skipped'], 'program: skip is remembered')
-    before = code.read_text()
-    kept = Path(ask('/api/restart', at(0))['kept'].replace('~', str(Path.home())))
-    expect((kept / 'slug.py').read_text() == before and 'pass' in code.read_text(), 'program: restart keeps what was written')
-    s = ask('/api/all')['units'][0]['steps']
-    expect(not s[1]['done'] and s[1]['how'] == 'with the answer', 'program: restart clears the ticks and keeps the record')
-    byhand.folder(unit)
-    expect('pass' in code.read_text(), 'program: opening a unit again never overwrites')
-    ask('/api/reveal', {'unit': unit, 'step': next(x for x in steps if 'compare' in x)})
-    shutil.copy(HOME / 'example' / unit / 'course-test/solution/slug.py', code)
-    ask('/api/check', at(3))
-    expect(ask('/api/all')['units'][0]['steps'][3]['how'] == 'with the answer', "program: seeing the agents' code first is recorded")
-    expect(ask('/api/skip', at(1), {}) == 403, 'program: refuses requests from other pages')
-    expect(ask('/api/all', None, {'Host': 'evil.example'}) == 403, 'program: refuses other host names')
-    expect(ask('/api/step?unit=../x&step=y') == 404, 'program: refuses unknown units')
-    for u in us:
-        for st in u['steps']:
-            got = ask(f"/api/step?unit={u['id']}&step={st}")
-            expect(isinstance(got, dict) and got.get('body'), f"program: {u['id']}/{st} opens", got)
-    server.shutdown()
-
-
-if __name__ == '__main__':
-    want = sys.argv[1:]
-    own = [u for u in byhand.built(byhand.UNITS) if not want or u.name.split('-')[0] in want]
-    if want and not own:
-        sys.exit(f"No finished unit {' or '.join(want)} in {byhand.UNITS}. A unit counts once it has a unit.txt.")
-    for u in ([] if want else byhand.built(HOME / 'example')) + own:
-        test_unit(u)
-        print(u.name, 'done', flush=True)
-    if not want:
-        test_program()
+def report():
     shutil.rmtree(TMP, ignore_errors=True)
     print(f'{files} test files run directly')
     print(f'{count - len(bad)} of {count} passed')
-    sys.exit(bool(bad))
+    return int(bool(bad))
+
+
+def main(numbers):
+    own = [u for u in byhand.built(byhand.UNITS) if not numbers or u.name.split('-')[0] in numbers]
+    missing = set(numbers) - {u.name.split('-')[0] for u in own}
+    if missing or not own:
+        shutil.rmtree(TMP, ignore_errors=True)
+        print(f"No finished unit {' or '.join(sorted(missing))}".rstrip() + f' in {byhand.UNITS}. A unit counts once it has a unit.txt.', file=sys.stderr)
+        return 1
+    for u in own:
+        test_unit(u)
+        print(u.name, 'done', flush=True)
+    return report()
