@@ -62,6 +62,30 @@ def test_program():
     t.expect(ask('/api/skip', at(1), {}) == 403, 'program: refuses requests from other pages')
     t.expect(ask('/api/all', None, {'Host': 'evil.example'}) == 403, 'program: refuses other host names')
     t.expect(ask('/api/step?unit=../x&step=y') == 404, 'program: refuses unknown units')
+    byhand.write_note(unit, 'kept', 'an hour ago')
+    lost = 0
+    for n in range(60):
+        texts = {0: f'plan {n} ' + 'x' * 2000, 5: f'compare {n} ' + 'y' * 2000}
+        both = [threading.Thread(target=ask, args=('/api/write', {**at(i), 'text': text})) for i, text in texts.items()]
+        [x.start() for x in both]
+        [x.join() for x in both]
+        lost += any(byhand.notes(unit).get(steps[i]) != text for i, text in texts.items())
+    t.expect(not lost and byhand.notes(unit).get('kept') == 'an hour ago', 'program: two boxes saved at once are both kept', lost)
+    old, write = byhand.notes(unit), Path.write_text
+
+    def full(path, text, *more, **kw):
+        write(path, text[:100])
+        raise OSError(28, 'No space left on device')
+    Path.write_text = full
+    try:
+        byhand.write_note(unit, steps[0], 'one more line')
+    except OSError:
+        pass
+    finally:
+        Path.write_text = write
+    t.expect(byhand.notes(unit) == old, 'program: a full disk does not take the notes that were there')
+    twice = [ask('/api/restart', at(0)) for _ in range(3)]
+    t.expect(all(isinstance(r, dict) for r in twice), 'program: Start over twice in a second', twice)
     for u in us:
         for st in u['steps']:
             got = ask(f"/api/step?unit={u['id']}&step={st}")

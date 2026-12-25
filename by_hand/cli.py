@@ -133,15 +133,18 @@ def folder(unit):
 
 def restart(unit):
     """Move everything written there into before/<time>/ and lay out the starting files again."""
-    mine = folder(unit)
-    keep = mine / 'before' / f'{dt.datetime.now():%Y-%m-%d-%H%M%S}'
-    keep.mkdir(parents=True)
-    for p in list(mine.iterdir()):
-        if p.name != 'before':
-            shutil.move(p, keep / p.name)
-    shutil.copytree(lessons() / unit / 'start', mine, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
-    note(unit, 'restarted')
-    return keep
+    with LOCK:
+        mine = folder(unit)
+        keep = mine / 'before' / f'{dt.datetime.now():%Y-%m-%d-%H%M%S}'
+        if keep.exists():  # a double click
+            return keep
+        keep.mkdir(parents=True)
+        for p in list(mine.iterdir()):
+            if p.name != 'before':
+                shutil.move(p, keep / p.name)
+        shutil.copytree(lessons() / unit / 'start', mine, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
+        note(unit, 'restarted')
+        return keep
 
 
 def notes(unit):
@@ -156,12 +159,18 @@ def notes(unit):
     return out
 
 
+LOCK = threading.Lock()  # the page may save two boxes at once, and both are in one file
+
+
 def write_note(unit, key, text):
-    folder(unit)
-    all_notes = notes(unit)
-    # a line that looks like a heading would split the box in two
-    all_notes[key] = re.sub(r'^(\[[\w -]+\])$', r' \1', text.replace('\r', ''), flags=re.M).strip('\n')
-    (WORK / unit / 'notes.txt').write_text(''.join(f'[{k}]\n{v}\n\n' for k, v in all_notes.items()))
+    with LOCK:
+        folder(unit)
+        all_notes = notes(unit)
+        # a line that looks like a heading would split the box in two
+        all_notes[key] = re.sub(r'^(\[[\w -]+\])$', r' \1', text.replace('\r', ''), flags=re.M).strip('\n')
+        new = WORK / 'notes.new'  # if the disk is full, this fails and the old file is still whole
+        new.write_text(''.join(f'[{k}]\n{v}\n\n' for k, v in all_notes.items()))
+        new.replace(WORK / unit / 'notes.txt')
 
 
 RUNNING = set()  # process groups of checks
