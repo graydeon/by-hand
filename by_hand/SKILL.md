@@ -65,14 +65,14 @@ A unit is a folder:
 | File | What |
 |---|---|
 | `1-plan.md`, `2-name.md`, ... | Steps, numbered from 1. |
-| `start/` | What the learner starts with. Empty functions or sample data. If there is nothing, put an empty `.keep` in it. |
+| `start/` | What the learner starts with. Empty functions or sample data. If there is nothing, put an empty `.keep` in it. The check of every code step must fail on these files, and so must a Python or Go test file when it is run by itself. |
 | `checks.py` | `def step_2(t):` checks step 2. One for each `kind: code`. |
 | `original/` | The project's code for this piece. Cut whole parts that are not needed, and change nothing else. An extra inside a function stays, and a note can say what it is. If the project has a licence notice for this code, keep it. A comment at the top says where it is from: `From my-app/src/when.js at commit 1a2b3c4`, or `copied 2026-01-31` if the project has no commits. |
 | `course-test/solution/` | Files that pass every step. |
 | `course-test/other/<name>/` | At least one more correct solution, written differently. |
-| `course-test/mistakes.py` | Likely mistakes, and the words the learner should get for each. |
+| `course-test/mistakes.py` | A list called `MISTAKES`: likely mistakes, and the words the learner should get for each. Section 5 has the form. |
 | `course-test/do-N.sh` | Only if needed: shell commands to run before the check of step N, such as a commit. |
-| `unit.txt` | Write this last, when everything else passes the test in section 5. The unit appears on the learner's page once it is there. Lines: `title:`, `tool:` (the project's name), `lang:`, `time:`, `about:`. |
+| `unit.txt` | Write this last, when everything else passes the test in section 5. The unit appears on the learner's page once it is there. All five of these lines: `title:`, `tool:` (the project's name), `lang:` (as people write it, `Python`), `time:` (such as `2 hours, in 6 steps`), `about:`. |
 
 A step is `key: value` lines, a blank line, the text, then parts that start with `===`:
 
@@ -87,12 +87,33 @@ A test puts the answers into the learner's files one after another, so the fence
 
 - `python` and `go`: whole functions or whole blocks. They replace the ones with the same name, and new ones are added. In Go, the usual one-word packages such as `strings` and `slices` are imported by themselves. If the answer needs another one, put `import "path/filepath"` at its top.
 - Any other language: the whole file each time, as it is after that step. What later steps add is still empty in it.
+- Asserts at the left edge of a Python test: only the new lines. They go in above the first `print(` in the file, so end the test file in `start/` with `print("all good")`.
 - For another file than the step's, name it: ` ```python test_when.py `.
 - A fence in the answer that is not meant for a file is marked `sketch`: ` ```python sketch `.
 
 ## 4. Write the checks
 
 - Python: `t.load`, `t.call`, `t.raises`, `t.run`, `t.learner_tests`. Go: `t.go_build`, `t.go_calls`, `t.go_run`, `t.go_tests`. Read the ones you use in `checklib.py`, not only the list at the top.
+- A whole Python `checks.py`. Functions go by name, as text, and the arguments follow. Without a tip, common mistakes such as a missing `return` get a message by themselves. `t.raises` takes only `ValueError`, so have the lesson ask for that one.
+
+```python
+from pathlib import Path
+
+RIGHT = (Path(__file__).parent / "course-test/solution/sizes.py").read_text()
+
+
+def step_2(t):
+    t.load("sizes.py")
+    t.call("parse", "2 kb", want=2048, tips=[(lambda got: got == 2, "How many bytes are in a kb?")])
+    t.raises("parse", "kb")
+
+
+def step_3(t):
+    # pairs in a list: what is wrong with the version, and its whole source
+    t.learner_tests("test_sizes.py", "sizes.py", RIGHT, [("does not round down", RIGHT.replace("int(", "("))])
+```
+
+- The learner's test file is run as `python3 test_sizes.py`, without pytest, so use plain `assert` lines. A `def test_...` that nothing calls tests nothing.
 - Every other language: `t.command`. To check a function, add a small script with `files=` that calls it and prints the result, and compare what it printed. For tests the learner writes, run their test file against broken versions of the solution: it must pass on the right one and fail on each broken one. One item per case, so that the learner sees which one failed.
 - For example, in JavaScript. The script keeps the learner's own `console.log` lines out of the result, and `inspect` shows `NaN` and `undefined` as they are, where JSON would turn them into something else:
 
@@ -133,7 +154,16 @@ def step_3(t):
 
 ## 5. Test
 
-Run `by-hand test N` with the number of the unit, until everything passes. It works without `unit.txt`. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. The change is made in the finished solution, which has the code of the later steps in it too. The words have to be in the first item that fails. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
+Run `by-hand test N` with the number of the unit, until everything passes. It works without `unit.txt`. It tries the starting files, the solutions, the answers on the page and every mistake. A mistake is five things: the step, words from the tip, the file, text in the solution, and what the learner might write instead. For example:
+
+```python
+MISTAKES = [
+    (2, "How many bytes", "sizes.py", "* 1024", ""),
+    (3, "does not round down", "test_sizes.py", 'assert parse("1.7 b") == 1', ""),
+]
+```
+
+The change is made in the finished solution, which has the code of the later steps in it too. The words have to be in the first item that fails. Have at least two for every code step. If a check is wrong, fix the check. Do not remove a mistake to make the test pass.
 
 Then read every step once more as the learner, from the first line. Is each word they need explained before they need it? Could they finish step 2 with only what steps 1 and 2 say?
 
