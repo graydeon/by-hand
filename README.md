@@ -1,19 +1,24 @@
 # by-hand
 
-Your coding agents write your code. by-hand turns pieces of it into a course, so that you can rebuild them by hand and still read, judge and write that code yourself.
+Practise on the code your coding agents wrote. For programmers who can review what an agent writes, and would struggle to write it.
 
-Your agent picks a small piece it wrote in your own project, and builds lessons and checks around it. Then you write that piece in your own editor. The checks run your code and say in plain words what is wrong. When you are stuck there are four steps of help, and an advisor that can read your files but has no tool to edit them. At the end you see your version beside the one in your project, and decide which parts you want.
+Your agent picks a small piece it wrote in your own project, and builds lessons and checks around it. You write that piece again in your own editor. The checks run your code, without a model, and say what is wrong. At the end you see your version beside the one in your project.
 
-## Quickstart
-
-You need Linux, macOS or WSL, Python 3.10 or newer, Git, and a coding agent that can run commands. Install it with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/):
+![A step of the example: the lesson on the left, an editor on the right. A first try fails, and the page says that the marks are still there. After a fix the page says that it works.](docs/demo.gif)
 
 ```bash
 uv tool install git+https://github.com/graydeon/by-hand
+```
+
+## Quickstart
+
+You need Linux, macOS or WSL, Python 3.10 or newer, Git, and a coding agent that can run commands. [pipx](https://pipx.pypa.io/) works as well as [uv](https://docs.astral.sh/uv/). Tell your agents about it:
+
+```bash
 by-hand skill install
 ```
 
-The second command tells your agents how to use it. Then open your agent in one of your projects, and say:
+Then open your agent in one of your projects, and say:
 
 > Build me a by-hand unit from this project.
 
@@ -25,7 +30,25 @@ When it is done, run this yourself:
 by-hand
 ```
 
-Your browser opens the first step at `http://127.0.0.1:8497/`. Ctrl-C in the terminal stops it, and your work is saved as you go. Until you have a unit of your own, it shows a short example, one unit in Python and the same thing in Go.
+Your browser opens the first step at `http://127.0.0.1:8497/`. Ctrl-C in the terminal stops it, and your work is saved as you go. Until you have a unit of your own, it shows a short example, one unit in Python and the same thing in Go. The recording above is step 2 of it.
+
+When you are stuck there are four steps of help: a question, a hint, a link to the documentation, and the answer.
+
+## What it does not do
+
+- It does not promise that you keep your skills. That has not been measured. It is practice.
+- Your agent writes the lessons and the checks, so they can be wrong or too easy. `by-hand test` makes the agent prove that right solutions pass and that likely mistakes get a useful message. It cannot tell whether a lesson is good.
+- The checks run your code and the agent's code as you, with no sandbox.
+
+## Similar tools
+
+- **The Learning style in Claude Code**: [built in](https://code.claude.com/docs/en/output-styles.md), nothing to install. Claude leaves a few lines of the current task for you to write. Try this first.
+- **[DefyAtrophy](https://github.com/ramiejleh/DefyAtrophy)**: the closest one, for Claude Code. You write the logic of a new task before it lands, and your project's own checks grade it, so the practice is part of the work. It can also walk you through existing code, to read.
+- **[learning-opportunities](https://github.com/DrCatHicks/learning-opportunities)**: exercises of 10 to 15 minutes inside the session, built on learning research.
+- **[codebase-to-course](https://github.com/zarazhangrui/codebase-to-course)**: a course about a codebase, to read, also for people who do not program.
+- **[Exercism](https://exercism.org)**: a large set of tested exercises that are not about your code.
+
+by-hand is for code that is already in your project: you write it again from an empty function, in your own editor, and compare. It takes a separate session of an hour or more, and the code you write does not go into your project by itself.
 
 ## Commands
 
@@ -67,7 +90,7 @@ Everything of yours is plain text in `~/.local/share/by-hand/`:
 | `BY_HAND_EDITOR` | Command for the Open button, such as `code`. It must open its own window. Default: what your desktop opens the file with. |
 | `BY_HAND_PORT` | Port of the page. Default: 8497. |
 
-by-hand sends nothing anywhere. Your agent and the advisor send what they read to the service you use them with, as always. The checks run your code as you, with no sandbox. The page listens on this machine only.
+by-hand sends nothing anywhere. Your agent and the advisor send what they read to the service you use them with, as always. The page listens on this machine only.
 
 ## The advisor
 
