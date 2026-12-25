@@ -290,6 +290,20 @@ def test_page():
     t.expect(got == ['', 'x'], 'page: says so when nothing was saved', got)
 
 
+    # a slow check, and somebody who goes on to the next step meanwhile
+    run, titles = byhand.run_checks, [byhand.read_parts(byhand.EXAMPLE / f'1-slug/{s}.md')[0]['title'] for s in ('2-words', '3-slug')]
+
+    def slow(*a):
+        threading.Event().wait(1)
+        return {'ok': True, 'items': [{'ok': True, 'label': 'fine'}]}
+    byhand.run_checks = slow
+    got, _ = in_browser('slow', f"""await title({plan!r}); press('[data-go="1"]'); await title({titles[0]!r}); press('#check'); press('[data-go="2"]'); await title({titles[1]!r})
+        await until(() => $('[data-go="1"].done')); const there = [$('#result').textContent, $('#next').textContent]
+        press('#check'); await until(() => $('#result').textContent); say([...there, $('#next').textContent])""")
+    byhand.run_checks = run
+    t.expect(got == ['', 'Skip', 'Next'], 'page: a result stays with its own step', got)
+
+
 def small_unit(name, checks):
     """A unit that is only a checks.py."""
     unit = DATA / name

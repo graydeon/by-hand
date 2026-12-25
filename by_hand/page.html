@@ -174,7 +174,7 @@ function show(r) {
 }
 
 async function units(push = true) {
-  all = await ask('all')
+  all = await ask('all'); now = null
   if (push) history.pushState(0, '', '#units'); document.title = 'By hand'
   main.className = ''; $('#ruler').innerHTML = ''
   const [hu] = all.here.split('/')
@@ -210,7 +210,12 @@ document.addEventListener('click', async e => {
   if (b.id == 'wrote') { if (!$('#text').value.trim()) return $('#text').focus(); now = await save(true); await look(); draw(); return $('.two').scrollIntoView({behavior: 'smooth'}) }
   if (b.id == 'check') {
     b.disabled = true; b.textContent = 'Checking'
-    try { const r = await ask('check', {}); now.done = now.done || r.ok; all = await ask('all'); draw(r) } finally { b.disabled = false; b.textContent = 'Check' }
+    try {
+      const at = now, r = await ask('check', {})
+      if (now) await look()
+      if (now?.unit != at.unit || now.step != at.step) return now && ruler()  // somebody went on while it ran
+      now.done = now.done || r.ok; draw(r)
+    } finally { b.disabled = false; b.textContent = 'Check' }
     return
   }
   const u = unitOf(now.unit), i = u.steps.findIndex(s => s.id == now.step)
