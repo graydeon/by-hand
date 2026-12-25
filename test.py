@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests by-hand itself: the example units, the page's requests, and the commands. Needs Go."""
-import json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import contextlib, io, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 DATA = Path(tempfile.mkdtemp(prefix='by-hand-data-'))
@@ -159,6 +159,30 @@ def test_text():
 def test_record():
     byhand.note('1-two words/2-words', 'passed')
     t.expect(byhand.progress().get('1-two words/2-words', {}).get('done'), 'record: a unit with a space in its name', byhand.events())
+
+
+def test_author():
+    """by-hand test finds what is wrong with a unit, and only that."""
+    def tested(name, *changes, more=()):
+        """What fails in a copy of 1-slug with these changes: (file, old, new)."""
+        unit = DATA / 'author' / name
+        shutil.copytree(byhand.EXAMPLE / '1-slug', unit)
+        for file, text in more:
+            (unit / file).write_text(text)
+        for file, old, new in changes:
+            text = (unit / file).read_text()
+            assert old in text, old
+            (unit / file).write_text(text.replace(old, new, 1))
+        bad, count, t.bad = t.bad, t.count, []
+        with contextlib.redirect_stdout(io.StringIO()):
+            t.test_unit(unit)
+        t.bad, t.count, found = bad, count, t.bad
+        return found
+    found = tested('1-words', more=[('course-test/mistakes.py', 'MISTAKES = [(2, "week-end", "slug.py", "clean.split()", "clean")]')])
+    t.expect(len(found) == 1 and '(message)' in found[0], 'author: words that are only in the name of a later item', found)
+    found = tested('2-commit', ('checks.py', 'def step_4(t):\n', 'def step_4(t):\n    t.committed("slug.py")\n'),
+                   more=[('course-test/do-4.sh', 'git add slug.py\ngit commit -qm x\n')])
+    t.expect(not found, 'author: mistakes in a step that needs a commit', found)
 
 
 def small_unit(name, checks):

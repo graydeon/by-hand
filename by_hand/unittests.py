@@ -4,7 +4,7 @@ Checks fail on the starting files, pass on our solution, pass on the answers the
 time), pass on solutions written another way, and give a useful message for likely mistakes.
 Every test_*.py and *_test.go that comes with a unit is also run directly, and the Go solutions go through gofmt and go vet.
 """
-import ast, os, re, shutil, subprocess, sys, tempfile
+import ast, contextlib, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -179,12 +179,16 @@ def test_unit(unit):
         text = (d / file).read_text()
         expect(old in text, f'{unit.name} mistake {i}: the text to replace exists', old)
         (d / file).write_text(text.replace(old, new, -1 if every else 1))
+        for before, _, _ in code[:[c[0] for c in code].index(s) + 1]:
+            with contextlib.suppress(subprocess.CalledProcessError):  # the mistake may stop the script, and then the check has to say so
+                do(unit, before, d)
         jobs.append((f'{unit.name}/{s}: mistake "{new.strip()[:50]}" says "{words}"', unit, s, d, False, words))
     with ThreadPoolExecutor(6) as pool:
         for (what, _, _, _, want, words), r in zip(jobs, pool.map(lambda j: byhand.run_checks(j[1], j[2], j[3]), jobs)):
             expect(r['ok'] is want and 'broke' not in r, what, byhand.plain(r))
             if words:
-                expect(words in byhand.plain(r), what + ' (message)', byhand.plain(r))
+                first = next((i for i in r['items'] if not i['ok']), {'ok': False, 'label': ''})  # the only one shown in full
+                expect(words in byhand.plain({'items': [first]}), what + ' (message)', byhand.plain(r))
 
 
 def report():
