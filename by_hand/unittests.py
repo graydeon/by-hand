@@ -27,7 +27,7 @@ def lay(name, *sources):
     """A fresh folder in its own repository, with sources copied over each other."""
     d = TMP / name / 'unit'
     d.mkdir(parents=True)
-    subprocess.run(['git', 'init', '-q', '-b', 'main', TMP / name], check=True)
+    subprocess.run(['git', 'init', '-q', TMP / name], check=True)
     for s in sources:
         shutil.copytree(s, d, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
     return d

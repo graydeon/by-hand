@@ -129,6 +129,17 @@ def test_odd_code():
     t.expect(last.get('tip') == 'THE TIP', 'odd code: output that the check cannot take apart', r)
 
 
+def test_old_git():
+    """Git 2.25 is what Ubuntu 20.04 has. It does not know git init -b."""
+    old = DATA / 'old-git'
+    old.mkdir()
+    (old / 'git').write_text(f'#!/bin/sh\nfor a; do [ "$a" = -b ] && exit 129; done\nexec {shutil.which("git")} "$@"\n')
+    (old / 'git').chmod(0o755)
+    p = subprocess.run([sys.executable, '-c', 'from by_hand import cli, unittests; cli.folder("1-slug"); unittests.lay("x"); print((cli.WORK / ".git/HEAD").exists())'],
+                       env={**os.environ, 'PATH': f'{old}:{os.environ["PATH"]}', 'BY_HAND_HOME': str(DATA / 'old'), 'PYTHONPATH': str(byhand.HERE.parent)}, capture_output=True, text=True)
+    t.expect(p.stdout == 'True\n', 'old git: a unit opens', p.stdout + p.stderr)
+
+
 def small_unit(name, checks):
     """A unit that is only a checks.py."""
     unit = DATA / name

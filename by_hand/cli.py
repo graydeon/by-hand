@@ -122,9 +122,10 @@ def folder(unit):
     """The learner's folder for a unit, filled with the starting files the first time."""
     WORK.mkdir(parents=True, exist_ok=True)
     if not (WORK / '.git').exists() and shutil.which('git'):
-        subprocess.run(['git', 'init', '-q', '-b', 'main', WORK], capture_output=True)
-        (WORK / '.git/info').mkdir(exist_ok=True)
-        (WORK / '.git/info/exclude').write_text('before/\nlast-check.txt\nprogress.txt\nnotes.txt\n__pycache__/\n')
+        p = subprocess.run(['git', '-c', 'init.defaultBranch=main', 'init', '-q', WORK], capture_output=True)  # Git before 2.28 has no -b
+        if p.returncode == 0:
+            (WORK / '.git/info').mkdir(exist_ok=True)
+            (WORK / '.git/info/exclude').write_text('before/\nlast-check.txt\nprogress.txt\nnotes.txt\n__pycache__/\n')
     mine = WORK / unit
     if not mine.exists():
         shutil.copytree(lessons() / unit / 'start', mine, ignore=shutil.ignore_patterns('.keep', '__pycache__'))
