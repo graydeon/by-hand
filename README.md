@@ -30,7 +30,7 @@ When it is done, run this yourself:
 by-hand
 ```
 
-Your browser opens the first step at `http://127.0.0.1:8497/`. Ctrl-C in the terminal stops it, and your work is saved as you go. Until you have a unit of your own, it shows a short example, one unit in Python and the same thing in Go. The recording above is step 2 of it.
+Your browser opens the first step at `http://127.0.0.1:8497/`. Ctrl-C in the terminal stops it, and your work is saved as you go. Until you have a unit of your own, it shows a short example, one unit in Python and the same thing in Go. The recording below is step 2 of it.
 
 ![A step of the example: the lesson on the left, an editor on the right. A first try fails, and the page says that the marks are still there. After a fix the page says that it works.](docs/demo.gif)
 
