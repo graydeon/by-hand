@@ -4,7 +4,7 @@ Practise on the code your coding agents wrote. For programmers who can review wh
 
 Your agent picks a small piece it wrote in your own project, and builds lessons and checks around it. You write that piece again in your own editor. The checks run your code, without a model, and say what is wrong. At the end you see your version beside the one in your project.
 
-![A step of the example: the lesson on the left, an editor on the right. A first try fails, and the page says that the marks are still there. After a fix the page says that it works.](docs/demo.gif)
+![Seven keys spelling by-hand, pressed one after another](docs/by-hand.gif)
 
 ```bash
 uv tool install git+https://github.com/graydeon/by-hand
@@ -31,6 +31,8 @@ by-hand
 ```
 
 Your browser opens the first step at `http://127.0.0.1:8497/`. Ctrl-C in the terminal stops it, and your work is saved as you go. Until you have a unit of your own, it shows a short example, one unit in Python and the same thing in Go. The recording above is step 2 of it.
+
+![A step of the example: the lesson on the left, an editor on the right. A first try fails, and the page says that the marks are still there. After a fix the page says that it works.](docs/demo.gif)
 
 When you are stuck there are four steps of help: a question, a hint, a link to the documentation, and the answer.
 
